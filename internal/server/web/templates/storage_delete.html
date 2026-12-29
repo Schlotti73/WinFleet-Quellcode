@@ -1,0 +1,20 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+<section class="card pad confirm danger-card" aria-labelledby="dh">
+  <h1 id="dh">Sicherungen von {{.Name}} löschen</h1>
+  <p>{{if .Gone}}Der PC ist gelöscht; nur seine Stände sind noch da.{{else}}Der PC ist gesperrt.{{end}}
+    {{if .Snapshots}}{{.Snapshots}} Stände, {{size .Logical}} Daten; frei werden etwa {{size .Own}}, der Rest wird auch von anderen PCs genutzt.{{else}}Nach dem letzten Stand der Befunde hat er keine Stände.{{end}}</p>
+  <p>Alle Stände kommen in die Karenz. {{.GraceDays}} Tage lang lässt sich jeder auf der Seite Speicher zurückholen, danach gibt das Aufräumen den Platz frei. Von selbst löscht WinFleet die Stände gesperrter PCs nie.</p>
+  <form method="post" action="/speicher/pc/{{.ID}}/loeschen" class="form">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <label for="bestaetigung">Zur Bestätigung {{if .Gone}}die ID <span class="mono">{{.ID}}</span>{{else}}den Namen <span class="mono">{{.Name}}</span>{{end}} eingeben</label>
+    <input id="bestaetigung" name="bestaetigung" type="text" autocomplete="off" required>
+    <div class="row-tight">
+      <a href="/speicher" class="btn">Abbrechen</a>
+      <button type="submit" class="btn danger-solid">Sicherungen löschen</button>
+    </div>
+  </form>
+</section>
+{{end}}
+{{end}}

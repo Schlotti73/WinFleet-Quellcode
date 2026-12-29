@@ -1,0 +1,19 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+<section class="card pad confirm danger-card" aria-labelledby="rp">
+  <h1 id="rp">Pfad aus allen Ständen von {{.Name}} entfernen</h1>
+  <p>Der Server schreibt jeden Stand dieses PCs{{if .Snapshots}} ({{.Snapshots}} laut Befunden){{end}} ohne die Datei oder den Ordner samt allem darunter neu. Groß- und Kleinschreibung zählen nicht. Danach entsteht für diesen PC ein Ausschluss mit genau diesem Pfad, damit er nicht wiederkommt; Sie können ihn in den Einstellungen des PCs aufheben.</p>
+  <p>Zurückholen lässt sich das nicht. Frei wird der Platz beim Aufräumen nach der Karenz von {{.GraceDays}} Tagen, soweit kein anderer PC dieselben Daten gesichert hat. Stände, die schon in der Karenz liegen, bleiben bis zum Ende der Karenz unverändert; holt jemand einen davon zurück, entfernt der Server den Pfad darin erneut. Die zweite Kopie folgt beim nächsten Abgleich, sofort nur mit <code>backup-repo copy -purge-now</code>.</p>
+  <form method="post" action="/pcs/{{.ID}}/sicherung/pfad-entfernen" class="form">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <label for="pfad">Pfad, etwa <span class="mono">C:\Users\anna\Documents\Bewerbungen</span></label>
+    <input id="pfad" name="pfad" type="text" value="{{.Path}}" autocomplete="off" maxlength="260" required class="mono">
+    <div class="row-tight">
+      <a href="/pcs/{{.ID}}#sicherung" class="btn">Abbrechen</a>
+      <button type="submit" class="btn danger-solid">Aus allen Ständen entfernen</button>
+    </div>
+  </form>
+</section>
+{{end}}
+{{end}}

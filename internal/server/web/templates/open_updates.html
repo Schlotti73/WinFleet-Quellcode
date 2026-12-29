@@ -1,0 +1,71 @@
+{{define "openStale"}}{{if .}}<p class="cardfoot small"><span class="badge t-warn">ohne aktuelle Suche</span> {{range $i, $p := .}}{{if $i}}, {{end}}<a href="/pcs/{{$p.ID}}">{{$p.Name}}</a>{{end}}. Dort können weitere Updates offen sein; gesucht wird täglich, sobald der PC läuft.</p>{{end}}{{end}}
+
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+<div class="pagehead">
+  <h1>Offene Updates</h1>
+  <p class="muted">Was ein Lauf jetzt einspielen würde. WinFleet schaltet die automatische Installation durch Windows ab; installiert wird im Wartungsfenster, per Klick hier oder von Hand am PC.</p>
+</div>
+
+<section class="card" id="windows" aria-labelledby="wu" data-live>
+  <div class="cardhead row">
+    <h2 id="wu">Windows-Updates</h2>
+    {{if .Windows.PCs}}
+    <form method="post" action="/pcs/ausfuehren" class="inline">
+      <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="zurueck" value="/offene-updates"><input type="hidden" name="vorwahl" value="wu">
+      {{range .Windows.PCs}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
+      <button type="submit" class="btn" title="Bestätigung mit allen betroffenen PCs folgt">{{template "icon" "play"}}Windows Update auf {{if eq (len .Windows.PCs) 1}}diesem PC{{else}}diesen {{len .Windows.PCs}} PCs{{end}} …</button>
+    </form>
+    {{end}}
+  </div>
+  {{if .Windows.Updates}}
+  <div class="scroll"><table class="tbl">
+    <thead><tr><th>Update</th><th>KB</th><th class="right">PCs</th><th>Betroffen</th></tr></thead>
+    <tbody>
+      {{range .Windows.Updates}}
+      <tr>
+        <td class="strong">{{.Title}}</td>
+        <td class="mono">{{range $i, $kb := .KBs}}{{if $i}}, {{end}}{{$kb}}{{end}}</td>
+        <td class="right">{{len .PCs}}</td>
+        <td>{{range $i, $p := .PCs}}{{if $i}}, {{end}}<a href="/pcs/{{$p.ID}}#windows-update">{{$p.Name}}</a>{{end}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="pad muted">Keine offenen Windows-Updates gemeldet.</p>{{end}}
+  {{if .Windows.Excluded}}<p class="cardfoot small muted">Dazu {{.Windows.Excluded}} durch <a href="/ausnahmen">Ausnahmen</a> gesperrt, über alle PCs gezählt.</p>{{end}}
+  {{template "openStale" .Windows.Stale}}
+</section>
+
+<section class="card" id="programme" aria-labelledby="prog" data-live>
+  <div class="cardhead row">
+    <h2 id="prog">Programm-Updates</h2>
+    {{if .Programs.PCs}}
+    <form method="post" action="/pcs/ausfuehren" class="inline">
+      <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="zurueck" value="/offene-updates"><input type="hidden" name="vorwahl" value="winget">
+      {{range .Programs.PCs}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
+      <button type="submit" class="btn" title="Bestätigung mit allen betroffenen PCs folgt">{{template "icon" "play"}}Programme auf {{if eq (len .Programs.PCs) 1}}diesem PC{{else}}diesen {{len .Programs.PCs}} PCs{{end}} aktualisieren …</button>
+    </form>
+    {{end}}
+  </div>
+  {{if .Programs.Updates}}
+  <div class="scroll"><table class="tbl">
+    <thead><tr><th>Programm</th><th>Neue Version</th><th class="right">PCs</th><th>Betroffen (installierte Version)</th></tr></thead>
+    <tbody>
+      {{range .Programs.Updates}}
+      <tr>
+        <td><a href="/software/paket/{{.ID}}" class="strong">{{.Title}}</a><div class="mono muted small">{{.ID}}</div></td>
+        <td class="mono">{{range $i, $v := .Versions}}{{if $i}}, {{end}}{{$v}}{{end}}</td>
+        <td class="right">{{len .PCs}}</td>
+        <td>{{range $i, $p := .PCs}}{{if $i}}, {{end}}<a href="/pcs/{{$p.ID}}#inv">{{$p.Name}}</a>{{if $p.Version}} <span class="mono muted small">({{$p.Version}})</span>{{end}}{{end}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="pad muted">Keine offenen Programm-Updates gemeldet.</p>{{end}}
+  {{if .Programs.Excluded}}<p class="cardfoot small muted">Dazu {{.Programs.Excluded}} durch <a href="/ausnahmen">Ausnahmen</a> gesperrt, über alle PCs gezählt.</p>{{end}}
+  {{template "openStale" .Programs.Stale}}
+</section>
+{{end}}
+{{end}}

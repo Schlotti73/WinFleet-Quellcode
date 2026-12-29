@@ -1,0 +1,12 @@
+{{/* Laufende Sicherung mit Balken (backupprogress.go), in der Übersicht und
+     im PC-Detail. Der Balken ist ein SVG wie bei den Aktionen (CSP). */}}
+{{define "backupProgress"}}
+<div class="row">
+  <span><a href="/pcs/{{.AgentID}}#sicherung" class="strong">{{.Host}}</a> <span class="muted small">{{.What}}</span></span>
+  <span class="row-tight"><span class="strong">{{.Headline}}</span>
+    {{if .Cancelling}}<span class="badge t-warn">wird abgebrochen</span>
+    {{else if .CanCancel}}<a href="/pcs/{{.AgentID}}/sicherung/lauf/{{.ID}}/abbrechen" class="btn small-btn" aria-label="Sicherung von {{.Host}} abbrechen">Abbrechen …</a>{{end}}</span>
+</div>
+{{if .HasPercent}}<div class="barwrap"><svg class="bar" viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label="{{.Headline}}"><rect class="seg-wait" x="0" y="0" width="100" height="10"/><rect class="seg-run" x="0" y="0" width="{{.Pct}}" height="10"/></svg></div>{{end}}
+<p class="muted small bakline">{{range $i, $x := .Details}}{{if $i}} · {{end}}{{$x}}{{end}}</p>
+{{end}}

@@ -1,0 +1,89 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+{{$pc := .PC}}
+{{/* Nur dieser Abschnitt zieht nach (Vermerk vom PC). Die Stände darunter
+     kämen aus dem Index; beim Nachladen bleibt er zu (getOldPC). */}}
+<section class="card pad" id="alter-pc" aria-labelledby="op" data-live>
+  <div class="row">
+    <h1 id="op">Alter PC von {{$pc.Hostname}}</h1>
+    <a href="/pcs/{{$pc.ID}}#sicherung" class="btn small-btn">Zurück zu {{$pc.Hostname}}</a>
+  </div>
+  <p>Nach dem Neuaufsetzen von Windows ist {{$pc.Hostname}} für WinFleet ein neuer PC ohne Stände. Ordnen Sie ihm hier den alten zu, um dessen Daten zurückzuschreiben. Die alten Stände ändern sich dabei nicht.</p>
+  {{if .Source}}
+  <dl class="kv">
+    <dt>Alter PC</dt><dd>{{.Source.SourceName}} <span class="mono muted small">{{.Source.SourceID}}</span></dd>
+    <dt>Zugeordnet</dt><dd>{{localTime .Source.CreatedAt}} von {{.Source.CreatedBy}}</dd>
+    <dt>Vermerk am PC</dt><dd>{{if .Allowed}}<span class="badge t-ok">gilt bis {{localTime $pc.RestoreUntil}}</span>{{else}}<span class="badge t-warn">fehlt</span>{{end}}</dd>
+  </dl>
+  {{if not .Allowed}}
+  <p>Zurückschreiben geht erst mit dem Vermerk. Führen Sie dazu auf {{$pc.Hostname}} in einer Konsole als Administrator aus:</p>
+  <pre class="mono cmd">&amp; "$env:ProgramFiles\WinFleet\winfleet-agent.exe" restore-allow</pre>
+  <p>Heißt ein Profilordner unter C:\Users jetzt anders, hängen Sie je Nutzer die Zuordnung an, etwa <span class="mono">-user anna=anna.schmidt</span>. Jeder Nutzer muss sich vorher einmal an {{$pc.Hostname}} angemeldet haben.</p>
+  <p class="muted small">Er gilt 24 Stunden und erscheint hier mit dem nächsten Kontakt des PCs, meist nach einer Minute. Durchsuchen und Herunterladen gehen auch ohne ihn.</p>
+  {{end}}
+  <form method="post" action="/pcs/{{$pc.ID}}/alter-pc/aufheben" class="inline">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <button type="submit" class="btn">Zuordnung aufheben</button>
+  </form>
+  {{end}}
+</section>
+
+{{if .Source}}
+<section class="card" aria-labelledby="os">
+  <div class="cardhead"><h2 id="os">Stände von {{.Source.SourceName}}</h2></div>
+  {{if .Snaps}}
+  <div class="scroll">
+    <table class="tbl">
+      <thead><tr><th>Stand vom</th><th class="right">Dateien</th><th class="right">Daten</th><th></th></tr></thead>
+      <tbody>
+        {{range .Snaps}}
+        <tr>
+          <td>{{localTime .Created}}</td>
+          <td class="right">{{.Files}}</td>
+          <td class="right">{{size .Size}}</td>
+          <td class="right"><a href="/pcs/{{$pc.ID}}/stand/{{.ID}}" class="btn small-btn">Durchsuchen</a></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="pad muted">Vom alten PC liegt kein Stand mehr im Repository.</p>
+  {{end}}
+</section>
+{{else}}
+<section class="card" aria-labelledby="oc">
+  <div class="cardhead"><h2 id="oc">Alten PC wählen</h2></div>
+  {{if .Choices}}
+  <form method="post" action="/pcs/{{$pc.ID}}/alter-pc">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <div class="scroll">
+      <table class="tbl">
+        <thead><tr><th><span class="sr">Auswahl</span></th><th>PC</th><th>Zustand</th><th class="right">Stände</th><th class="right">Daten</th><th>Letzter Stand</th></tr></thead>
+        <tbody>
+          {{range $i, $c := .Choices}}
+          <tr>
+            <td><input type="radio" name="alt" id="alt-{{.ID}}" value="{{.ID}}" required{{if and (eq $i 0) .SameName}} checked{{end}}></td>
+            <td><label for="alt-{{.ID}}"><span class="strong">{{.Name}}</span> <span class="mono muted small">{{.ID}}</span></label></td>
+            <td>{{if .Gone}}gelöscht{{else}}gesperrt{{end}}</td>
+            <td class="right">{{.Snapshots}}</td>
+            <td class="right">{{size .Logical}}</td>
+            <td>{{localTime .Last}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    <div class="cardfoot"><button type="submit" class="btn primary">Zuordnen</button> <span class="muted small">Braucht Ihr Passwort.</span></div>
+  </form>
+  {{else}}
+  <p class="pad muted">Kein gesperrter oder gelöschter PC hat Stände im Repository.</p>
+  {{end}}
+  {{if .Active}}
+  <p class="cardfoot small muted">Noch aktive PCs stehen hier nicht. Ist der alte Eintrag dabei, sperren Sie ihn zuerst; seine Stände bleiben erhalten.</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}
+{{end}}

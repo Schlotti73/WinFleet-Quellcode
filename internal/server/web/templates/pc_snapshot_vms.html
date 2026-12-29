@@ -1,0 +1,36 @@
+{{define "content"}}
+{{with .Data}}
+{{$p := .}}
+<section class="card" aria-labelledby="vms">
+  <div class="cardhead">
+    <div class="row">
+      <h1 id="vms">Virtuelle Maschinen im Stand vom {{localTime .Snapshot.Created}}</h1>
+      <a href="{{.Base}}" class="btn small-btn">Zurück zum Stand</a>
+    </div>
+    {{if .Rows}}<p class="hint">Der Name öffnet die VM mit allen ihren Dateien, gleich in welchen Ordnern des Hosts sie liegen.</p>{{end}}
+    {{if .Foreign}}<p class="note">Stand von {{.Foreign}}, dem alten PC von {{.PC.Hostname}}.</p>{{end}}
+    {{range .Bad}}<p class="alert">Nicht lesbar: {{.}}</p>{{end}}
+  </div>
+  {{if .Rows}}
+  <div class="scroll"><table class="tbl">
+    <thead><tr><th>VM</th><th>beim Lauf</th><th>Zustand</th><th>Ausstattung</th><th class="num">Dateien</th><th class="num">Größe</th></tr></thead>
+    <tbody>
+      {{range .Rows}}
+      <tr>
+        <td><a href="{{$p.Base}}/vms/{{.VM.ID}}" class="strong">{{.VM.Name}}</a>{{if .VM.TPM}} <span class="small muted">vTPM</span>{{end}}</td>
+        <td>{{vmState .VM.State}}</td>
+        <td>{{if .Report}}<span class="badge {{.Report.Tone}}">{{.Report.Text}}</span>{{with .Report.Why}}<div class="small muted">{{.}}</div>{{end}}{{else}}<span class="badge {{vmTone .Consistency}}">{{vmConsistency .Consistency}}</span>{{if .Reason}}<div class="small muted">{{vmReason .Reason}}</div>{{end}}{{end}}</td>
+        <td class="small">{{.VM.Processors}} Prozessoren, {{.VM.Memory.Text}}</td>
+        <td class="num">{{if .Report}}{{.Report.Files}}{{else}}–{{end}}</td>
+        <td class="num">{{if .Report}}{{size .Report.Bytes}}{{else}}–{{end}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table></div>
+  {{else if not .Bad}}<p class="pad muted">Dieser Stand enthält keine Beschreibungen von VMs.</p>{{end}}
+  {{with .Guardian}}
+  <p class="cardfoot small">Guardian-Zertifikate von {{.Host}} für VMs mit vTPM: {{range $i, $c := .Certificates}}{{if $i}}, {{end}}{{$c.Subject}} (gültig bis {{localTime $c.NotAfter}}){{end}}. Nur mit dem Wiederherstellungscode lesbar.</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}

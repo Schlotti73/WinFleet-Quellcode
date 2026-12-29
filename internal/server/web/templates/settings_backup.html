@@ -1,0 +1,139 @@
+{{define "head"}}<script src="/static/settings.js" defer></script>{{end}}
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+{{$f := .}}
+<div class="crumbs muted small">{{if eq .Scope.Scope "pc"}}{{template "settingsCrumbs" .Scope}} › Sicherung{{else}}<a href="{{.Scope.BackBackup}}">Sicherungsvorgaben</a> › {{.Scope.Label}}{{end}}</div>
+<div class="pagehead">
+  <div class="row"><h1>Sicherung: {{.Scope.Label}}</h1>{{template "settingsBack" .Scope}}</div>
+  <p class="muted">{{if eq .Scope.Scope "global"}}Gilt für alle PCs, solange Gruppe oder PC nichts anderes festlegen. „Standard“ heißt: WinFleet-Vorgabe.{{else}}„Erben“ übernimmt den Wert von {{if eq .Scope.Scope "group"}}global{{else}}Gruppe oder global{{end}}; daneben steht, was dann gilt.{{end}} Zum Ändern das Häkchen wegnehmen; bis dahin ist das Feld gesperrt. Ohne eingeschaltete Sicherung sichert ein PC nichts.</p>
+</div>
+<p class="small"><a href="{{.Scope.Path}}">Wartungsfenster und Neustart für {{.Scope.Label}} einstellen</a></p>
+{{if .TooOld}}<p class="note" role="status">Agent zu alt: Dieser PC hat Agent {{if .Scope.Agent.AgentVersion}}{{.Scope.Agent.AgentVersion}}{{else}}ohne Version{{end}}. Die Sicherung wirkt erst ab Agent {{.MinAgent}}.</p>{{end}}
+
+<form method="post" action="{{.Scope.Path}}/sicherung" class="settings">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+
+  <section class="card pad">
+    <div class="row"><h2>Sicherung</h2>
+      {{template "erben" (index .Fields "backup_enabled")}}</div>
+    <label class="switch"><input type="hidden" name="sicherung" value="0"><input type="checkbox" role="switch" name="sicherung" value="1"{{if .Enabled}} checked{{end}} data-key="backup_enabled" data-geerbt="{{if .Geerbt.Enabled}}1{{else}}0{{end}}"> Sicherung eingeschaltet</label>
+    <p class="muted small">Abschalten braucht Ihr Passwort. Vorhandene Stände bleiben, bis die Aufbewahrung sie ausdünnt. {{template "geerbt" (index .Fields "backup_enabled")}}</p>
+    {{template "abweichend" (index .Fields "backup_enabled")}}
+  </section>
+
+  <section class="card pad">
+    <div class="row"><h2>Sicherungsfenster</h2>
+      {{template "erben" (index .Fields "backup_windows")}}</div>
+    <p class="muted small">Lokale Zeit des PCs, unabhängig vom Wartungsfenster. Eine erste Sicherung darf sich über mehrere Fenster erstrecken. Ohne Fenster sichert der PC nur nach „Jetzt sichern“. {{template "geerbt" (index .Fields "backup_windows")}}</p>
+    {{template "abweichend" (index .Fields "backup_windows")}}
+    {{template "fenster" (windowsArgs "backup_windows" .Windows .DayOrder .DayNames .Durations)}}
+    <div class="row-tight">
+      {{template "erben" (index .Fields "backup_catch_up_minutes")}}
+      <label>Verpasstes Fenster nachholen nach <input type="number" name="nachholen" min="0" max="240" value="{{.CatchUp}}" class="num" data-key="backup_catch_up_minutes" data-geerbt="{{.Geerbt.CatchUp}}"> Minuten ab dem Start</label>
+    </div>
+    <p class="muted small">{{template "geerbt" (index .Fields "backup_catch_up_minutes")}}</p>
+    {{template "abweichend" (index .Fields "backup_catch_up_minutes")}}
+  </section>
+
+  <section class="card pad">
+    <div class="row"><h2>Ausschlüsse</h2></div>
+    <p class="muted small">Eine Regel je Zeile, etwa <code>*.iso</code>, <code>D:\Spiele</code>, <code>\Temp</code> oder <code>{Profil}\Downloads</code>. Ausschlüsse nehmen nur aus, nie hinzu, und gelten zusammen mit denen von {{if eq .Scope.Scope "global"}}Gruppe und PC{{else if eq .Scope.Scope "group"}}global und PC{{else}}global und Gruppe{{end}}. Ein neuer Ausschluss für ein ganzes Laufwerk, alle Profile oder <code>\Users</code> braucht Ihr Passwort. Ein ganzes Laufwerk (<code>D:\</code>) wirkt erst ab Agent 0.10.2. Höchstens {{.MaxRules}}.</p>
+    <label for="regeln">Eigene Ausschlüsse</label>
+    <textarea id="regeln" name="regeln" rows="6" class="mono" spellcheck="false">{{.Rules}}</textarea>
+    <p class="row-tight"><button type="submit" formaction="{{.Scope.Path}}/sicherung/vorschau" formnovalidate class="btn small-btn">Vorschau</button> <span class="muted small">zählt, was diese Ausschlüsse im letzten Stand der PCs träfen, ohne zu speichern</span></p>
+    {{if .ParentRules}}
+    <p class="muted small">Geerbt:</p>
+    <ul class="plain small">{{range .ParentRules}}<li><code>{{.Rule}}</code> <span class="src">{{.Origin.Label}}</span></li>{{end}}</ul>
+    {{end}}
+    {{with .Hits}}{{if .Rows}}
+    <h3>Treffer im letzten Stand</h3>
+    <p class="muted small">{{if eq .Reports 0}}Noch kein Lauf mit Bericht{{if gt .PCs 1}} bei den {{.PCs}} PCs dieses Bereichs{{end}}.{{else}}Aus dem letzten abgeschlossenen Lauf {{if eq .PCs 1}}des PCs{{else}}von {{.Reports}} der {{.PCs}} PCs dieses Bereichs{{end}}. Was schon eine andere Quelle ausnimmt, etwa die festen Ausschlüsse, zählt dort und nicht hier.{{end}}</p>
+    {{if .Reports}}
+    <table class="tbl">
+      <thead><tr><th>Ausschluss</th><th>Herkunft</th><th class="right">Dateien</th><th class="right">Größe</th></tr></thead>
+      <tbody>
+        {{range .Rows}}
+        <tr>
+          <td><code>{{.Rule}}</code></td>
+          <td><span class="src">{{.Origin}}</span></td>
+          {{if .Seen}}<td class="right">{{.Files}}{{if gt $.Data.Hits.PCs 1}} <span class="muted small">auf {{.PCs}} PCs</span>{{end}}</td><td class="right">{{size .Bytes}}</td>
+          {{else}}<td colspan="2" class="right muted small">noch nicht angewendet</td>{{end}}
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    {{end}}
+    {{end}}{{end}}
+  </section>
+
+  <section class="card pad">
+    <div class="row"><h2>Umfang und Verbindung</h2></div>
+    <div class="row-tight">
+      {{template "erben" (index .Fields "backup_system_dirs")}}
+      <label class="switch"><input type="hidden" name="systemordner" value="0"><input type="checkbox" role="switch" name="systemordner" value="1"{{if .SystemDirs}} checked{{end}} data-key="backup_system_dirs" data-geerbt="{{if .Geerbt.SystemDirs}}1{{else}}0{{end}}"> Windows und Programme mitsichern</label>
+    </div>
+    <p class="muted small">Ordner <code>Windows</code> und <code>Program Files</code>. Vorgabe: nicht mitsichern, dann ist eine Sicherung deutlich kleiner. {{template "geerbt" (index .Fields "backup_system_dirs")}}</p>
+    {{template "abweichend" (index .Fields "backup_system_dirs")}}
+    <div class="row-tight">
+      {{template "erben" (index .Fields "backup_hyperv")}}
+      <label class="switch"><input type="hidden" name="hyperv" value="0"><input type="checkbox" role="switch" name="hyperv" value="1"{{if .HyperV}} checked{{end}} data-key="backup_hyperv" data-geerbt="{{if .Geerbt.HyperV}}1{{else}}0{{end}}"> Hyper-V-VMs sichern</label>
+    </div>
+    <p class="muted small">Mit allem, was eine VM auf einem anderen Host braucht. {{template "geerbt" (index .Fields "backup_hyperv")}}</p>
+    {{template "abweichend" (index .Fields "backup_hyperv")}}
+    <div class="row-tight">
+      {{template "erben" (index .Fields "backup_metered")}}
+      <label class="switch"><input type="hidden" name="getaktet" value="0"><input type="checkbox" role="switch" name="getaktet" value="1"{{if .Metered}} checked{{end}} data-key="backup_metered" data-geerbt="{{if .Geerbt.Metered}}1{{else}}0{{end}}"> Auch über getaktete Verbindungen</label>
+    </div>
+    <p class="muted small">Etwa ein Mobilfunk-Hotspot. {{template "geerbt" (index .Fields "backup_metered")}}</p>
+    {{template "abweichend" (index .Fields "backup_metered")}}
+    <div class="row-tight">
+      {{template "erben" (index .Fields "backup_bandwidth_kbps")}}
+      <label>Upload höchstens <input type="number" name="bandbreite" min="0" value="{{.Bandwidth}}" class="num" data-key="backup_bandwidth_kbps" data-geerbt="{{.Geerbt.Bandwidth}}"> KB/s</label>
+    </div>
+    <p class="muted small">0 heißt ohne Grenze. {{template "geerbt" (index .Fields "backup_bandwidth_kbps")}}</p>
+    {{template "abweichend" (index .Fields "backup_bandwidth_kbps")}}
+    <div class="row-tight">
+      {{template "erben" (index .Fields "backup_full_read_days")}}
+      <label>Alle Dateien neu lesen alle <input type="number" name="voll_lesen" min="1" max="{{.MaxRead}}" value="{{.FullRead}}" class="num" data-key="backup_full_read_days" data-geerbt="{{.Geerbt.FullRead}}"> Tage</label>
+    </div>
+    <p class="muted small">Dazwischen übernimmt der PC unveränderte Dateien aus dem letzten Stand. {{template "geerbt" (index .Fields "backup_full_read_days")}}</p>
+    {{template "abweichend" (index .Fields "backup_full_read_days")}}
+    <div class="row-tight">
+      {{template "erben" (index .Fields "backup_defender_always")}}
+      <label class="switch"><input type="hidden" name="defender" value="0"><input type="checkbox" role="switch" name="defender" value="1"{{if .Defender}} checked{{end}} data-key="backup_defender_always" data-geerbt="{{if .Geerbt.Defender}}1{{else}}0{{end}}"> Agent bei jeder Sicherung bei Defender ausnehmen</label>
+    </div>
+    <p class="muted small">Aus: nur bei der ersten Sicherung. Der Echtzeitschutz prüft jede Datei mit, die der Agent liest; ohne ihn geht es oft deutlich schneller. Die erste Sicherung liest alles und läuft deshalb immer mit Ausnahme. Spätere lesen fast nur Geändertes und gewinnen meist wenig, außer wenn wieder alle Dateien an der Reihe sind. {{template "geerbt" (index .Fields "backup_defender_always")}}</p>
+    {{template "abweichend" (index .Fields "backup_defender_always")}}
+    <p class="note">Hinweis: Der PC trägt den WinFleet-Agent als Prozess-Ausnahme bei Defender ein, solange die Sicherung läuft, und entfernt sie danach selbst. Alle anderen Programme prüft Defender weiter. Was der Agent in dieser Zeit liest oder schreibt, prüft er nicht; Schadsoftware kann also unbemerkt in den Stand kommen. Einschalten braucht Ihr Passwort. Wirkt ab Agent {{.MinDefender}}.</p>
+  </section>
+
+  <section class="card pad">
+    <div class="row"><h2>Aufbewahrung</h2></div>
+    <p class="muted small">Es bleibt der neueste Stand je Tag und je Monat, gezählt nur Tage und Monate, an denen es einen Stand gibt; der neueste Stand eines PCs bleibt immer. Ältere Stände löscht das tägliche Aufräumen, 7 Tage lang lassen sie sich zurückholen. Verkürzen braucht Ihr Passwort.</p>
+    <div class="row-tight">
+      {{template "erben" (index .Fields "backup_retention_days")}}
+      <label>Tagesstände für <input type="number" name="tage" min="1" max="3650" value="{{.KeepDays}}" class="num" data-key="backup_retention_days" data-geerbt="{{.Geerbt.KeepDays}}"> Tage</label>
+    </div>
+    <p class="muted small">{{template "geerbt" (index .Fields "backup_retention_days")}}</p>
+    {{template "abweichend" (index .Fields "backup_retention_days")}}
+    <div class="row-tight">
+      {{template "erben" (index .Fields "backup_retention_months")}}
+      <label>Monatsstände für <input type="number" name="monate" min="0" max="1200" value="{{.KeepMonths}}" class="num" data-key="backup_retention_months" data-geerbt="{{.Geerbt.KeepMonths}}"> Monate</label>
+    </div>
+    <p class="muted small">{{template "geerbt" (index .Fields "backup_retention_months")}}</p>
+    {{template "abweichend" (index .Fields "backup_retention_months")}}
+  </section>
+
+  <section class="card pad">
+    <div class="row"><h2>Überwachung</h2>
+      {{template "erben" (index .Fields "backup_overdue_days")}}</div>
+    <label>„Sicherung überfällig“ nach <input type="number" name="ueberfaellig" min="1" max="{{.MaxDue}}" value="{{.Overdue}}" class="num" data-key="backup_overdue_days" data-geerbt="{{.Geerbt.Overdue}}"> Tagen ohne gültigen Stand</label>
+    <p class="muted small">Erscheint unter „Braucht Aufmerksamkeit“ und, falls eingerichtet, per Mail. Ausgeschaltete PCs zählen mit. {{template "geerbt" (index .Fields "backup_overdue_days")}}</p>
+    {{template "abweichend" (index .Fields "backup_overdue_days")}}
+  </section>
+
+  <div class="row-tight"><button type="submit" class="btn primary">Speichern</button><a href="{{.Scope.BackBackup}}" class="btn">Abbrechen</a></div>
+</form>
+{{end}}
+{{end}}

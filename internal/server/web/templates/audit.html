@@ -1,0 +1,22 @@
+{{define "content"}}
+<div class="pagehead" id="audit-kopf" data-live><h1>Audit-Log</h1><p class="muted">Die letzten {{len .Data}} Einträge, neueste zuerst. Einträge lassen sich nicht ändern oder löschen.</p></div>
+<section class="card" id="audit" data-live>
+  <div class="scroll">
+    <table class="tbl compact audit">
+      <thead><tr><th class="c-time">Zeit</th><th class="c-who">Wer</th><th class="c-ip">IP</th><th class="c-action">Aktion</th><th class="c-target">Ziel</th><th>Einzelheiten</th></tr></thead>
+      <tbody>
+        {{range .Data}}
+        <tr>
+          <td class="nowrap">{{localSeconds .At}}</td>
+          <td>{{if .ActorPC}}{{.ActorPC}}<span class="rawid" title="{{.Actor}}">{{.Actor}}</span>{{else}}{{.Actor}}{{end}}</td>
+          <td class="mono">{{.IP}}</td>
+          <td class="mono">{{.Action}}</td>
+          {{if .TargetPC}}<td>{{.TargetPC}}<span class="rawid" title="{{.Target}}">{{.Target}}</span></td>{{else}}<td class="mono">{{.Target}}</td>{{end}}
+          <td class="small">{{.Detail}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{end}}

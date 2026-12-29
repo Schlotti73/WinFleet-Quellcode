@@ -1,0 +1,52 @@
+{{define "content"}}
+{{with .Data}}
+{{if eq .Step 1}}
+<section class="card pad">
+  <h1>Konto einrichten</h1>
+  <p class="muted">Schritt 1 von 3: Kontoname und Passwort. Jedes Konto hat volle Rechte auf allen PCs.</p>
+  <form method="post" action="/setup" class="form">
+    <input type="hidden" name="t" value="{{.Token}}">
+    <label for="name">Kontoname</label>
+    <input id="name" name="name" type="text" required autocomplete="username" autocapitalize="none" spellcheck="false"
+      value="{{.Name}}" maxlength="64" aria-describedby="name-hint">
+    <p id="name-hint" class="hint">Kleinbuchstaben, Ziffern, Punkt, Bindestrich, Unterstrich. Später nicht änderbar.</p>
+    <label for="password">Passwort</label>
+    <input id="password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password"
+      aria-describedby="pw-hint">
+    <p id="pw-hint" class="hint">Mindestens 12 Zeichen. Eine Passphrase aus mehreren Wörtern ist gut.</p>
+    <label for="password2">Passwort wiederholen</label>
+    <input id="password2" name="password2" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
+    <button type="submit" class="btn primary">Weiter</button>
+  </form>
+</section>
+{{else if eq .Step 2}}
+<section class="card pad">
+  <h1>Authenticator-App einrichten</h1>
+  <p class="muted">Schritt 2 von 3 für <strong>{{.Name}}</strong>: Den QR-Code mit einer Authenticator-App scannen (etwa Microsoft Authenticator, Google Authenticator, 2FAS) und den angezeigten Code eingeben.</p>
+  <div class="totp">
+    {{if .QR}}<img src="{{.QR}}" width="230" height="230" alt="QR-Code für die Authenticator-App">{{end}}
+    <div>
+      <p class="hint">Ohne Kamera: Konto „WinFleet: {{.Name}}“ von Hand anlegen, zeitbasiert, mit diesem Schlüssel:</p>
+      <p class="mono secret">{{.Secret}}</p>
+    </div>
+  </div>
+  <form method="post" action="/setup/confirm" class="form">
+    <input type="hidden" name="t" value="{{.Token}}">
+    <input type="hidden" name="pending" value="{{.Pending}}">
+    <label for="code">Aktueller Code aus der App</label>
+    <input id="code" name="code" type="text" required inputmode="numeric" autocomplete="one-time-code" maxlength="8" pattern="[0-9 ]{6,8}">
+    <button type="submit" class="btn primary">Bestätigen und Konto anlegen</button>
+  </form>
+</section>
+{{else}}
+<section class="card pad">
+  <h1>Konto {{.Name}} eingerichtet</h1>
+  <p>Schritt 3 von 3: Diese <strong>Wiederherstellungscodes</strong> ersetzen den Code aus der App, falls das Telefon fehlt. Jeder gilt nur einmal. Sie werden nur jetzt angezeigt: ausdrucken oder im Passwort-Manager ablegen.</p>
+  <ol class="codes mono">
+    {{range .Codes}}<li>{{.}}</li>{{end}}
+  </ol>
+  <p><a href="/login" class="btn primary">Zur Anmeldung</a></p>
+</section>
+{{end}}
+{{end}}
+{{end}}

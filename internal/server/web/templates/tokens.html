@@ -1,0 +1,86 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+<div class="pagehead"><h1>Beitritts-Tokens</h1><p class="muted">Ein Token gilt für genau einen PC. Im Server steht nur sein Hash.</p></div>
+
+{{if .New}}
+<section class="card pad fresh" aria-labelledby="fresh">
+  <h2 id="fresh">Neues Token, nur jetzt sichtbar</h2>
+  <p class="mono secret">{{.New}}</p>
+  <p class="muted small">Gültig bis {{localTime .NewExpires}}. Der Server zeigt das Token nur jetzt; wer es für später braucht, sichert es hier. Auf dem PC das Setup in den Ordner Downloads legen und den Befehl in PowerShell als Administrator einfügen; er findet das Setup dort oder im aktuellen Ordner. Das Token landet nicht im Installationslog.</p>
+  {{template "enrollCmds" (.Cmd .New)}}
+</section>
+{{end}}
+
+<section class="card pad" id="token-setup" aria-labelledby="setup" data-live>
+  <h2 id="setup">Setup</h2>
+  {{with .Setup}}{{if .File}}
+  <dl class="kv">
+    <dt>Version</dt><dd class="mono">{{.Version}} <span class="muted small">(Laufzeitpaket {{.RuntimeVersion}})</span></dd>
+    <dt>Datei</dt><dd class="mono">{{.File}} <span class="muted small">{{.SizeMB}} MB</span></dd>
+    <dt>SHA-256</dt><dd class="mono wrap">{{.SHA256}}</dd>
+  </dl>
+  <p class="row-tight"><a href="/tokens/setup/{{.Version}}" class="btn primary">{{template "icon" "download"}}Setup herunterladen</a></p>
+  <p class="hint">Der Server liefert nur ein MSI aus, das zu seinem vom Herausgeber signierten Manifest passt. Vor der ersten Installation einer neuen Version den SHA-256 mit dem Wert in der Beschreibung der Version auf GitHub (WinFleet-Releases) vergleichen; die geladene Datei selbst prüft auf dem PC <span class="mono">Get-FileHash .\{{.File}}</span>.</p>
+  {{else}}
+  <p class="muted">Kein Setup zum Herunterladen. Dafür braucht es ein freigegebenes Agent-Release, das mit signiertem Setup-Manifest importiert wurde.{{if .Unapproved}} Vorhanden, aber nicht freigegeben: {{range $i, $v := .Unapproved}}{{if $i}}, {{end}}<span class="mono">{{$v}}</span>{{end}} (unter <a href="/update#releases">WinFleet-Updates</a>).{{end}}</p>
+  {{end}}{{end}}
+</section>
+
+{{if not .New}}
+<section class="card pad" aria-labelledby="tpl">
+  <h2 id="tpl">Befehl für den PC (Vorlage)</h2>
+  <p class="muted small">Ein Token zeigt der Server nur einmal, beim Erstellen. Hier steht der Befehl mit Platzhalter: <span class="mono">&lt;TOKEN&gt;</span> durch das gesicherte Token ersetzen. Auf dem PC das Setup in den Ordner Downloads legen und den Befehl in PowerShell als Administrator einfügen.</p>
+  {{template "enrollCmds" (.Cmd "<TOKEN>")}}
+</section>
+{{end}}
+
+<section class="card pad" aria-labelledby="new">
+  <h2 id="new">Token erstellen</h2>
+  <form method="post" action="/tokens" class="inline-form">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <label for="notiz">Notiz</label>
+    <input id="notiz" name="notiz" type="text" maxlength="200" placeholder="etwa der vorgesehene PC">
+    <label for="laufzeit">Gültig</label>
+    <select id="laufzeit" name="laufzeit">
+      <option value="1h">1 Stunde</option>
+      <option value="24h" selected>24 Stunden</option>
+      <option value="7d">7 Tage</option>
+    </select>
+    <button type="submit" class="btn primary">{{template "icon" "plus"}}Erstellen</button>
+  </form>
+</section>
+
+<section class="card" id="token-liste" aria-labelledby="list" data-live>
+  <div class="cardhead"><h2 id="list">Tokens</h2></div>
+  {{if .Tokens}}
+  <div class="scroll">
+    <table class="tbl">
+      <thead><tr><th>Notiz</th><th>Zustand</th><th>Erstellt</th><th>Gültig bis</th><th>PC</th><th></th></tr></thead>
+      <tbody>
+        {{range .Tokens}}
+        <tr>
+          <td>{{if .Note}}{{.Note}}{{else}}<span class="muted">–</span>{{end}}</td>
+          <td><span class="badge {{.Tone}}">{{.State}}</span></td>
+          <td class="nowrap">{{localTime .CreatedAt}} <span class="muted small">{{.CreatedBy}}</span></td>
+          <td class="nowrap">{{localTime .ExpiresAt}}</td>
+          <td>{{if .AgentID}}<a href="/pcs/{{.AgentID}}" class="mono">{{.AgentID}}</a>{{else}}<span class="muted">–</span>{{end}}</td>
+          <td class="right">
+            {{if .Open}}
+            <form method="post" action="/tokens/{{.ID}}/zurueckziehen" class="inline">
+              <input type="hidden" name="csrf" value="{{$csrf}}">
+              <button type="submit" class="iconbtn danger" title="Zurückziehen" aria-label="Token zurückziehen">{{template "icon" "cancel"}}</button>
+            </form>
+            {{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="pad muted">Noch keine Tokens.</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}

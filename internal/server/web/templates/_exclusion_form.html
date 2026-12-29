@@ -1,0 +1,30 @@
+{{/* Felder einer Ausnahme-Regel, für Anlegen und Bearbeiten. Erwartet
+     exclusionsData (Form, Groups, Agents, Packages). Die Vorschläge fürs Ziel
+     kommen als datalist: freie Eingabe bleibt möglich, etwa für KB-Nummern. */}}
+{{define "exclusionFields"}}{{$f := .Form}}
+    <label>Art
+      <select name="art">
+        <option value="package"{{if eq $f.Kind "package"}} selected{{end}}>Paket (winget-ID)</option>
+        <option value="kb"{{if eq $f.Kind "kb"}} selected{{end}}>Windows-Update (KB-Nummer)</option>
+      </select>
+    </label>
+    <label>Ziel <input type="text" name="ziel" value="{{$f.Target}}" required maxlength="130" placeholder="Mozilla.Firefox oder KB5070001"{{if .Packages}} list="ziel-pakete" autocomplete="off"{{end}}></label>
+    {{if .Packages}}<datalist id="ziel-pakete">
+      {{range .Packages}}<option value="{{.ID}}">{{.Name}} · {{.PCs}} PC{{if ne .PCs 1}}s{{end}}</option>
+      {{end}}</datalist>{{end}}
+    <label>Wirkung
+      <select name="wirkung">
+        <option value="exclude"{{if eq $f.Action "exclude"}} selected{{end}}>ausnehmen</option>
+        <option value="allow"{{if eq $f.Action "allow"}} selected{{end}}>freigeben (hebt eine allgemeinere Ausnahme auf)</option>
+      </select>
+    </label>
+    <label>Bereich
+      <select name="bereich">
+        <option value="global"{{if eq $f.Scope "global"}} selected{{end}}>global (alle PCs)</option>
+        {{range .Groups}}<option value="group:{{.ID}}"{{if eq $f.Scope (printf "group:%d" .ID)}} selected{{end}}>Gruppe {{.Name}}</option>{{end}}
+        {{range .Agents}}<option value="pc:{{.ID}}"{{if eq $f.Scope (printf "pc:%s" .ID)}} selected{{end}}>PC {{.Hostname}}</option>{{end}}
+      </select>
+    </label>
+    <label>Grund <input type="text" name="grund" value="{{$f.Reason}}" maxlength="300" placeholder="optional"></label>
+    <label>gilt bis einschließlich <input type="date" name="bis" value="{{$f.Until}}"></label>
+{{end}}

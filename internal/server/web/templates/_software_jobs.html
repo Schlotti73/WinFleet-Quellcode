@@ -1,0 +1,27 @@
+{{define "software_jobs_table"}}
+<div class="scroll">
+  <table class="tbl">
+    <thead><tr><th>Erteilt</th><th>PC</th><th>Aktion</th><th>Paket</th><th>Zustand</th><th>Ergebnis</th><th>Von</th><th></th></tr></thead>
+    <tbody>
+      {{$csrf := .CSRF}}{{$back := .Back}}
+      {{range .Rows}}
+      <tr>
+        <td class="nowrap">{{localTime .Command.IssuedAt}}</td>
+        <td><a href="/pcs/{{.AgentID}}" class="strong">{{.Hostname}}</a></td>
+        <td>{{.Label}}</td>
+        <td><a href="/software/paket/{{.PackageID}}" class="mono">{{.PackageID}}</a></td>
+        <td><span class="badge {{.Tone}}">{{.StatusText}}</span>{{if .Expires}}<div class="small muted">{{.Expires}}</div>{{end}}</td>
+        <td>{{if .Outcome}}<span class="badge {{if .Critical}}t-crit{{else}}{{.OutTone}}{{end}}">{{.Outcome}}</span>{{end}}{{if .Error}} <span class="mono muted small">{{.Error}}</span>{{end}}{{if .Note}}<div class="small">{{.Note}}</div>{{end}}</td>
+        <td>{{.CreatedBy}}</td>
+        <td class="right">{{if .Cancelable}}
+          <form method="post" action="/software/auftraege/{{.Command.ID}}/abbrechen" class="inline">
+            <input type="hidden" name="csrf" value="{{$csrf}}">
+            <input type="hidden" name="zurueck" value="{{$back}}">
+            <button type="submit" class="iconbtn danger" title="Abbrechen" aria-label="Auftrag abbrechen">{{template "icon" "cancel"}}</button>
+          </form>{{end}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}

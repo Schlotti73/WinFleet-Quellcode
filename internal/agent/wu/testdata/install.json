@@ -1,0 +1,5 @@
+{"search_hresult":0,"reboot_required":true,"reboot_pending":true,"results":[
+{"update_id":"11111111-1111-1111-1111-111111111111","title":"MSRT","kbs":["KB890830"],"skipped":"","download_code":2,"download_hresult":0,"install_code":2,"install_hresult":0,"reboot_required":false},
+{"update_id":"33333333-3333-3333-3333-333333333333","title":".NET","kbs":["KB5127694"],"skipped":"","download_code":2,"download_hresult":0,"install_code":4,"install_hresult":-2145124329,"reboot_required":false},
+{"update_id":"77777777-7777-7777-7777-777777777777","title":"CU","kbs":["KB5070002"],"skipped":"","download_code":2,"download_hresult":0,"install_code":2,"install_hresult":0,"reboot_required":true}
+]}

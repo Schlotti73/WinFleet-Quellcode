@@ -1,0 +1,440 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+{{$pc := .PC}}
+<div class="crumbs muted small"><a href="/">Übersicht</a> › <a href="/pcs">PCs</a> › {{$pc.Hostname}}</div>
+<div class="pagehead row" id="pc-kopf" data-live>
+  <div>
+    <div class="row-tight">
+      <h1>{{$pc.Hostname}}</h1>
+      <span class="badge {{$pc.Tone}}" id="pc-state">{{$pc.State}}</span>
+    </div>
+    <p class="muted small">
+      {{if $pc.Group}}Gruppe {{$pc.Group}}{{else}}ohne Gruppe{{end}}
+      · Windows {{$pc.OS.Version}}, Build {{$pc.OS.Build}}{{if $pc.OS.Edition}}, {{$pc.OS.Edition}}{{end}}
+      · Agent <span class="mono">{{$pc.AgentVersion}}</span>{{if $pc.RuntimeVersion}}, Laufzeitpaket <span class="mono">{{$pc.RuntimeVersion}}</span>{{end}}
+      · letzter Kontakt {{ago $pc.LastSeen}}{{if $pc.LastIP}} von <span class="mono">{{$pc.LastIP}}</span>{{end}}
+    </p>
+    <p class="mono muted small">{{$pc.ID}}</p>
+  </div>
+  <div class="actions">
+    {{if eq $pc.Status "active"}}
+    <form method="post" action="/pcs/{{$pc.ID}}/inventar" class="inline">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <button type="submit" class="btn">Inventar aktualisieren</button>
+    </form>
+    <a href="/pcs/{{$pc.ID}}/ausfuehren" class="btn primary">{{template "icon" "play"}}Jetzt ausführen …</a>
+    <a href="/pcs/{{$pc.ID}}/neustart" class="btn">{{template "icon" "restart"}}Neustart …</a>
+    <a href="/einstellungen/pc/{{$pc.ID}}" class="btn" title="Wartungsfenster, Teile, Verschieben und Neustart-Regel nur für diesen PC">{{template "icon" "edit"}}Einstellungen …</a>
+    <a href="/pcs/{{$pc.ID}}/sperren" class="btn danger">{{template "icon" "lock"}}Zertifikat sperren …</a>
+    {{else}}
+    <a href="/pcs/{{$pc.ID}}/loeschen" class="btn danger">PC löschen …</a>
+    {{end}}
+  </div>
+</div>
+
+{{with .Live}}
+<section class="card pad live" id="live" data-src="/pcs/{{$pc.ID}}/live" aria-labelledby="live-title" aria-live="polite">
+  <div class="row">
+    <h2 id="live-title">{{if .Job}}{{.Job.Label}} vom {{.Job.Issued}}{{else}}Kein Auftrag{{end}}</h2>
+    <span class="muted small" id="live-meta">{{if .Job}}von {{.Job.By}} · {{end}}<span id="live-conn">Stand beim Laden</span></span>
+  </div>
+  <p id="live-status">{{if .Job}}<span class="badge {{.Job.Tone}}">{{.Job.StatusText}}</span>{{if .Job.Error}} <span class="mono muted">{{.Job.Error}}</span>{{end}}{{if .Job.Detail}} <span class="small">{{.Job.Detail}}</span>{{end}}{{else}}<span class="muted">Hier erscheint der Fortschritt, sobald ein Auftrag angefordert ist.</span>{{end}}</p>
+  <div class="livebars" id="live-bars">{{range .Bars}}<div class="livebar"><div><span class="strong">{{.Title}}</span> <span class="muted small">{{.Text}}</span></div><div class="barwrap"><svg class="bar" viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label="{{.Title}}: {{.Text}}"><rect class="seg-wait" x="0" y="0" width="100" height="10"/>{{range .Segs}}<rect class="{{.Class}}" x="{{.X}}" y="0" width="{{.W}}" height="10"/>{{end}}</svg></div></div>{{end}}</div>
+  <ol class="steps" id="live-steps">
+    {{range .Steps}}
+    <li><span class="badge {{.Tone}}">{{.State}}</span><span><span class="strong">{{.Title}}</span> <span class="muted">{{.Detail}}</span></span><span class="mono muted">{{.Time}}</span></li>
+    {{end}}
+  </ol>
+  <p class="note" id="live-done" hidden>Der Auftrag ist beendet. Inventar, Läufe und Aufträge darunter aktualisieren sich gleich von selbst.</p>
+</section>
+{{end}}
+<script src="/static/live.js" defer></script>
+
+<div id="pc-hinweise" data-live>
+{{if $pc.Issues}}
+<section class="card pad" aria-labelledby="hints">
+  <h2 id="hints">Hinweise</h2>
+  <ul class="plain">
+    {{range $pc.Issues}}<li><span class="badge {{.Tone}}">{{.Kind}}</span> {{.Text}}{{if .Code}} <span class="mono muted">{{.Code}}</span>{{end}}</li>{{end}}
+  </ul>
+</section>
+{{end}}
+</div>
+
+<div class="split" id="pc-zustand" data-live>
+  <section class="card pad" aria-labelledby="grp">
+    <h2 id="grp">Gruppe</h2>
+    {{if .Groups}}
+    <form method="post" action="/pcs/{{$pc.ID}}/gruppe" class="inline-form">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <input type="hidden" name="zurueck" value="/pcs/{{$pc.ID}}">
+      <label for="gruppe" class="sr">Gruppe</label>
+      <select id="gruppe" name="gruppe">
+        <option value="0"{{if eq $pc.GroupID 0}} selected{{end}}>ohne Gruppe</option>
+        {{range .Groups}}<option value="{{.ID}}"{{if eq .ID $pc.GroupID}} selected{{end}}>{{.Name}}</option>{{end}}
+      </select>
+      <button type="submit" class="btn">Speichern</button>
+    </form>
+    {{else}}
+    <p class="muted">Noch keine Gruppen. <a href="/gruppen">Gruppe anlegen</a></p>
+    {{end}}
+  </section>
+  <section class="card pad" aria-labelledby="facts">
+    <h2 id="facts">Zertifikat und Beitritt</h2>
+    <dl class="kv">
+      <dt>Beigetreten</dt><dd>{{localTime $pc.EnrolledAt}}</dd>
+      <dt>Status</dt><dd>{{if eq $pc.Status "revoked"}}gesperrt am {{localTime $pc.RevokedAt}}{{else}}aktiv{{end}}</dd>
+      <dt>Neustart</dt><dd>{{if $pc.RebootPending}}ausstehend{{else}}nicht nötig{{end}}</dd>
+      <dt>Angemeldet</dt><dd>{{if $pc.LoggedOnUsers}}{{$pc.LoggedOnUsers}} Nutzer{{else}}niemand{{end}} <span class="muted small">(letzter Heartbeat)</span></dd>
+      <dt>Nächstes Fenster</dt><dd>{{if $pc.NextWindow.IsZero}}keins{{else}}{{localTime $pc.NextWindow}}{{end}}{{if $pc.Deferrals}} · {{$pc.Deferrals}}-mal verschoben{{end}}</dd>
+      <dt>Einstellungen</dt><dd>{{if .PolicyCurrent}}übernommen{{else if $pc.PolicyVersion}}<span class="badge t-warn">Änderung noch nicht abgeholt</span>{{else}}<span class="muted">Agent meldet keine Version (vor 0.6.0)</span>{{end}}</dd>
+    </dl>
+  </section>
+</div>
+
+<section class="card" id="windows-update" aria-labelledby="wu-title" data-live>
+  <div class="cardhead row">
+    <div>
+      <h2 id="wu-title">Windows Update</h2>
+      {{with $pc.Agent.Updates}}
+      <p class="muted small">{{if .CheckedAt.IsZero}}noch keine erfolgreiche Suche{{else}}zuletzt gesucht {{ago .CheckedAt}} · {{$pc.Windows}} offen{{if $pc.WindowsExcl}}, {{$pc.WindowsExcl}} ausgenommen{{end}}{{end}}</p>
+      {{else}}
+      <p class="muted small">Noch keine Suche gemeldet. Ab Agent 0.10.0 sucht der PC täglich von selbst.</p>
+      {{end}}
+    </div>
+    {{if eq $pc.Status "active"}}
+    <form method="post" action="/pcs/{{$pc.ID}}/windows-suche" class="inline">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <button type="submit" class="btn">Jetzt suchen</button>
+    </form>
+    {{end}}
+  </div>
+  {{with $pc.Agent.AutoUpdate}}
+  <p class="pad small">Automatische Installation durch Windows:
+    {{if eq .State "failed"}}<span class="badge t-err">lässt sich nicht abschalten</span> geprüft {{ago .CheckedAt}} <span class="muted">{{.Detail}}</span>
+    {{else}}<span class="badge t-ok">abgeschaltet</span> zuletzt geprüft {{ago .CheckedAt}}{{end}}
+    {{if not .ResetAt.IsZero}}<span class="muted">· war am {{localTime .ResetAt}} wieder eingeschaltet, WinFleet hat sie abgeschaltet</span>{{end}}</p>
+  {{end}}
+  {{with $pc.Agent.Updates}}{{if .Error}}<p class="pad"><span class="badge t-err">Suche fehlgeschlagen</span> {{ago .TriedAt}} <span class="mono muted">{{.Error}}</span> <span class="small">{{.Detail}}</span></p>{{end}}{{end}}
+  {{if .Windows}}
+  <div class="scroll">
+    <table class="tbl">
+      <thead><tr><th>Update</th><th>KB</th><th>Zustand</th></tr></thead>
+      <tbody>
+        {{range .Windows}}
+        <tr>
+          <td>{{.Title}}</td>
+          <td class="mono">{{range $i, $kb := .KBs}}{{if $i}}, {{end}}{{$kb}}{{end}}</td>
+          <td>
+            {{if .Why}}<span class="badge t-off">nicht im Umfang</span><div class="muted small">{{.Why}}</div>
+            {{else if .Excluded}}<span class="badge t-lock">{{template "icon" "lock"}}ausgenommen</span><div class="muted small">Ausnahme {{.Exclusion}}</div>
+            {{else}}<span class="badge t-warn">offen</span>{{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+</section>
+
+<section class="card pad" id="defender" aria-labelledby="def" data-live>
+  <div class="row">
+    <h2 id="def">Microsoft Defender</h2>
+    {{if eq $pc.Status "active"}}
+    <form method="post" action="/pcs/{{$pc.ID}}/defender" class="inline">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <button type="submit" class="btn">Defender aktualisieren</button>
+    </form>
+    {{end}}
+  </div>
+  {{with $pc.Defender}}
+  <dl class="kv">
+    <dt>Zustand</dt><dd>{{if not .Present}}<span class="badge t-err">nicht abfragbar</span>{{else if .Active}}<span class="badge t-ok">aktiver Virenschutz</span>{{else}}<span class="badge t-err">nicht der aktive Virenschutz</span>{{end}}{{if .Mode}} <span class="mono muted">{{.Mode}}</span>{{end}}</dd>
+    {{if .Present}}
+    <dt>Echtzeitschutz</dt><dd>{{if .RealTime}}an{{else}}<span class="badge t-err">aus</span>{{end}}</dd>
+    <dt>Definitionen</dt><dd>{{if .SignatureVersion}}<span class="mono">{{.SignatureVersion}}</span>{{else}}<span class="muted">unbekannt</span>{{end}}{{if not .SignatureUpdated.IsZero}} vom {{localTime .SignatureUpdated}}{{end}}</dd>
+    {{if .ProductVersion}}<dt>Plattform</dt><dd class="mono">{{.ProductVersion}}</dd>{{end}}
+    {{end}}
+    <dt>Update durch den Agent</dt><dd>{{if .UpdateTriedAt.IsZero}}<span class="muted">bisher keins nötig</span>{{else}}{{localTime .UpdateTriedAt}}{{if .UpdateError}} <span class="badge t-err">fehlgeschlagen</span> <span class="mono muted">{{.UpdateError}}</span>{{else}} erfolgreich{{end}}{{end}}</dd>
+    <dt>Geprüft</dt><dd>{{ago .CheckedAt}} <span class="muted small">(Agent: {{$.Data.DefenderAuto}})</span></dd>
+  </dl>
+  {{else}}
+  <p class="muted">Noch kein Stand. Der Agent prüft Defender regelmäßig und meldet das Ergebnis mit dem nächsten Heartbeat.</p>
+  {{end}}
+</section>
+
+{{with .Backup}}
+<section class="card pad" id="sicherung" aria-labelledby="bak" data-live>
+  <div class="row">
+    <h2 id="bak">Sicherung</h2>
+    <div class="row-tight">
+      {{if and .Active (eq $pc.Status "active")}}
+      <form method="post" action="/pcs/{{$pc.ID}}/sichern" class="inline">
+        <input type="hidden" name="csrf" value="{{$csrf}}">
+        <button type="submit" class="btn"{{if .Requested}} disabled title="Schon angefordert"{{end}}>Jetzt sichern</button>
+      </form>
+      {{end}}
+      <a href="/einstellungen/pc/{{$pc.ID}}/sicherung" class="btn small-btn">{{template "icon" "edit"}}Einstellen</a>
+      {{if and .Active (eq $pc.Status "active")}}<a href="/pcs/{{$pc.ID}}/alter-pc" class="btn small-btn" title="Nach dem Neuaufsetzen: Daten aus den Ständen des alten PCs zurückschreiben">Alter PC …</a>{{end}}
+      {{if or .LastDone.ID .Snapshots}}<a href="/pcs/{{$pc.ID}}/sicherung/pfad-entfernen" class="btn small-btn">Pfad entfernen …</a>{{end}}
+      {{if eq $pc.Status "revoked"}}<a href="/speicher/pc/{{$pc.ID}}/loeschen" class="btn small-btn">Sicherungen löschen</a>{{end}}
+    </div>
+  </div>
+  {{if .Overdue}}<p class="alert" role="status">{{.Overdue}}</p>{{end}}
+  {{range .Live}}<div class="bakrun">{{template "backupProgress" .}}</div>{{end}}
+  {{if .TooOld}}<p class="note">Agent zu alt: Die Sicherung wirkt erst ab Agent {{.MinAgent}}.</p>{{end}}
+  <dl class="kv">
+    <dt>Zustand</dt><dd><span class="badge {{.Tone}}">{{.State}}</span> <span class="src">{{.Origin}}</span>{{if .Requested}} · „Jetzt sichern“ angefordert{{end}}</dd>
+    {{if .Active}}<dt>Sicherungsfenster</dt><dd>{{.Windows}}</dd>{{end}}
+    <dt>Letzter Stand</dt><dd>{{if .LastDone.ID}}{{localTime .LastDone.EndedAt}} · {{.LastDone.Files}} Dateien, {{size .LastDone.Size}}{{else if .FirstUploaded}}noch keiner; erste Sicherung bisher insgesamt {{size .FirstUploaded}} hochgeladen{{else}}<span class="muted">noch keiner</span>{{end}}</dd>
+    {{if .HasStats}}
+    <dt>Stände im Repository</dt><dd>{{.Snapshots}}{{if .Snapshots}} · {{size .Logical}} Daten · gespeichert nur für diesen PC {{size .Own}}, gemeinsam mit anderen {{size .Shared}}{{end}}{{if .Damaged}} · <span class="badge t-err">{{.Damaged}} beschädigt</span>{{end}} <span class="muted small">(Stand {{localTime .StatsAt}})</span>{{if .Snapshots}} · <a href="/pcs/{{$pc.ID}}/staende">alle Stände</a>{{end}}</dd>
+    {{end}}
+  </dl>
+  {{if .Runs}}
+  {{$halted := .HaltedRun}}{{$kept := .KeptSet}}
+  <div class="scroll">
+    <table class="tbl">
+      <thead><tr><th>Beginn</th><th>Auslöser</th><th>Status</th><th class="right">Dauer</th><th class="right">gelesen</th><th class="right">Tempo</th><th class="right">hochgeladen</th><th class="right">neu gespeichert</th><th>Ende</th><th>Stand</th></tr></thead>
+      <tbody>
+        {{range .Runs}}
+        <tr id="bakrow-{{.ID}}" data-live>
+          <td><a href="/pcs/{{$pc.ID}}/sicherung/lauf/{{.ID}}" title="Einzelheiten dieses Laufs">{{localTime .StartedAt}}</a></td>
+          <td>{{.Trigger}}</td>
+          <td><span class="badge {{.Tone}}">{{.StatusText}}</span>{{if .ReasonText}} <span class="small muted">{{.ReasonText}}</span>{{end}}
+            {{if eq .ID $halted}}
+            <form method="post" action="/pcs/{{$pc.ID}}/sicherung/freigeben" class="inline">
+              <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="lauf" value="{{.ID}}">
+              <button type="submit" class="btn small-btn" title="Nächster Lauf ohne Höchstmenge von {{size .LimitBytes}}">Freigeben</button>
+            </form>
+            {{else if not .ReleasedAt.IsZero}}<div class="small muted">freigegeben {{localTime .ReleasedAt}} von {{.ReleasedBy}}</div>{{end}}</td>
+          <td class="right nowrap">{{seconds .Seconds}}</td>
+          <td class="right nowrap">{{if .Seconds}}{{size .Read}}{{else}}–{{end}}</td>
+          <td class="right nowrap" title="Gelesene Menge durch Dauer">{{meanSpeed .Read .Seconds}}</td>
+          <td class="right nowrap">{{size .Uploaded}}</td>
+          <td class="right nowrap">{{size .Stored}}</td>
+          <td>{{localTime .EndedAt}}</td>
+          <td>{{if and (eq .Status "done") .Snapshot}}<a href="/pcs/{{$pc.ID}}/stand/{{.Snapshot}}" class="btn small-btn">Durchsuchen</a> {{if index $kept .Snapshot}}<span class="badge t-run">dauerhaft</span>{{else}}
+            <details class="inline" id="behalten-{{.ID}}"><summary class="small">Behalten …</summary>
+              <form method="post" action="/pcs/{{$pc.ID}}/sicherung/behalten" class="row-tight">
+                <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="stand" value="{{.Snapshot}}">
+                <label class="small">Grund <input type="text" name="grund" maxlength="200" placeholder="freiwillig"></label>
+                <button type="submit" class="btn small-btn">Dauerhaft behalten</button>
+              </form>
+            </details>{{end}}{{end}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="muted small">Noch keine Sicherungsläufe.</p>
+  {{end}}
+  {{$snap := .LastDone.Snapshot}}
+  {{with .VMs}}
+  <div class="row"><h3>Virtuelle Maschinen im letzten Stand</h3>{{if and .VMs $snap}}<a href="/pcs/{{$pc.ID}}/stand/{{$snap}}/vms" class="btn small-btn">Alle Details</a>{{end}}</div>
+  {{if .Error}}<p class="alert">Die VMs ließen sich nicht erheben: {{.Error}}. Ihre Dateien sind wie alle anderen im Stand, aber ohne Beschreibung.</p>{{end}}
+  {{if eq .Guardian "no_key"}}<p class="alert">Die Guardian-Zertifikate fehlen im Stand, weil das Repository noch keinen Schlüssel dafür hat. VMs mit vTPM starten sonst auf keinem anderen Host. Am Server nachholen:</p><pre class="cmd">winfleet-server backup-repo guardian-key</pre>
+  {{else if eq .Guardian "failed"}}<p class="alert">Die Guardian-Zertifikate des Hosts ließen sich nicht lesen. VMs mit vTPM starten aus diesem Stand auf keinem anderen Host.</p>{{end}}
+  {{range .Notes}}<p class="note">{{.}}</p>{{end}}
+  {{if .VMs}}
+  <div class="scroll">
+    <table class="tbl">
+      <thead><tr><th>Name</th><th>beim Lauf</th><th>Zustand</th><th class="right">Dateien</th><th class="right">Größe</th></tr></thead>
+      <tbody>
+        {{range .VMs}}
+        <tr>
+          <td>{{if $snap}}<a href="/pcs/{{$pc.ID}}/stand/{{$snap}}/vms/{{.ID}}" class="strong">{{.Name}}</a>{{else}}<span class="strong">{{.Name}}</span>{{end}}{{if .TPM}} <span class="small muted">vTPM</span>{{end}}</td>
+          <td>{{vmState .State}}</td>
+          <td>{{with vmStatus .}}<span class="badge {{.Tone}}">{{.Text}}</span>{{with .Why}}<div class="small muted">{{.}}</div>{{end}}{{if and .MissingTotal .Files}}<div class="small mono">{{range $i, $m := .Missing}}{{if lt $i 3}}{{if $i}}, {{end}}{{$m}}{{end}}{{end}}{{if gt .MissingTotal 3}} …{{end}}</div>{{end}}{{end}}</td>
+          <td class="right">{{.Files}}</td>
+          <td class="right">{{size .Bytes}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else if not .Error}}<p class="muted small">Auf diesem Host gab es beim letzten Lauf keine VMs.</p>{{end}}
+  {{end}}
+  {{with .Markers}}{{if or .Rows .Server .Invalid}}
+  <h3 id="markierungen">Markierungsdateien</h3>
+  <p class="muted small">Ordner mit der Datei <span class="mono">.winfleet-nobackup</span>. Ablegen kann sie jeder, der dort schreiben darf; ausgenommen wird der Ordner mit allen Unterordnern erst nach Ihrer Bestätigung. Bestätigen und Ablehnen brauchen Ihr Passwort.</p>
+  {{if .Rows}}
+  <div class="scroll">
+    <table class="tbl">
+      <thead><tr><th>Ordner</th><th>Begründung in der Datei</th><th class="right">Dateien</th><th class="right">Größe</th><th>Zustand</th><th></th></tr></thead>
+      <tbody>
+        {{range .Rows}}
+        <tr>
+          <td class="wrap"><span class="mono">{{.Place}}</span>{{if and .Broad (not .Missing)}}<div class="small"><span class="badge t-err">Achtung</span> {{if .Confirmed}}Nimmt{{else}}Bestätigt nähme sie{{end}} {{.Broad}} aus der Sicherung.</div>{{end}}</td>
+          <td>{{if .Content}}<div class="filetext small">{{.Content}}</div>{{else}}<span class="muted">leer</span>{{end}}</td>
+          <td class="right">{{.Files}}</td>
+          <td class="right">{{size .Bytes}}</td>
+          <td><span class="badge {{.Tone}}">{{.State}}</span><div class="small muted">{{if .ChangedAt.IsZero}}gemeldet {{localTime .SeenAt}}{{else}}{{localTime .ChangedAt}} von {{.ChangedBy}}{{end}}</div></td>
+          <td class="right"><form method="post" action="/pcs/{{$pc.ID}}/sicherung/markierung" class="row-tight">
+            <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="volume" value="{{.Marker.Volume}}"><input type="hidden" name="pfad" value="{{.Marker.Path}}"><input type="hidden" name="sha256" value="{{.Marker.SHA256}}">
+            {{if .Confirmed}}{{if .Missing}}<button type="submit" name="aktion" value="loeschen" class="btn small-btn">Eintrag löschen</button>{{else}}<button type="submit" name="aktion" value="ablehnen" class="btn small-btn">Zurücknehmen</button>{{end}}
+            {{else}}<button type="submit" name="aktion" value="bestaetigen" class="btn small-btn">Bestätigen</button>
+            {{if .Pending}}<button type="submit" name="aktion" value="ablehnen" class="btn small-btn">Ablehnen</button>{{else}}<button type="submit" name="aktion" value="loeschen" class="btn small-btn" title="Liegt die Datei noch dort, meldet der nächste Lauf sie neu">Eintrag löschen</button>{{end}}{{end}}
+          </form></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+  {{if .Invalid}}<p class="note">Ungültige Markierungsdateien (größer als 4 KB, nicht lesbar oder kein UTF-8); diese Ordner werden gesichert: <span class="mono">{{range $i, $p := .Invalid}}{{if $i}}, {{end}}{{$p}}{{end}}</span>{{if .MoreInvalid}} und {{.MoreInvalid}} weitere{{end}}</p>{{end}}
+  {{if .Server}}<p class="muted small">Vom Server ausgenommen, weil dort seine eigenen Daten liegen: <span class="mono">{{range $i, $p := .Server}}{{if $i}}, {{end}}{{$p}}{{end}}</span>{{if .MoreServer}} und {{.MoreServer}} weitere{{end}}</p>{{end}}
+  {{end}}{{end}}
+  {{if .Kept}}
+  <h3>Dauerhaft behalten</h3>
+  <p class="muted small">Diese Stände lässt das Aufräumen stehen, gleich was die Aufbewahrung sagt. Freigeben braucht Ihr Passwort.</p>
+  <table class="tbl">
+    <thead><tr><th>Stand vom</th><th>Grund</th><th>behalten seit</th><th></th></tr></thead>
+    <tbody>
+      {{range .Kept}}
+      <tr>
+        <td><a href="/pcs/{{$pc.ID}}/stand/{{.Snapshot}}">{{localTime .Created}}</a></td>
+        <td>{{if .Note}}{{.Note}}{{else}}<span class="muted">–</span>{{end}}</td>
+        <td>{{localTime .KeptAt}} von {{.KeptBy}}</td>
+        <td class="right"><form method="post" action="/pcs/{{$pc.ID}}/sicherung/nicht-behalten" class="inline">
+          <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="stand" value="{{.Snapshot}}">
+          <button type="submit" class="btn small-btn">Freigeben</button>
+        </form></td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{end}}
+</section>
+{{end}}
+
+<div class="split" id="pc-regeln" data-live>
+  <section class="card pad" aria-labelledby="set">
+    <div class="row"><h2 id="set">Einstellungen</h2><a href="/einstellungen/pc/{{$pc.ID}}" class="btn small-btn">{{template "icon" "edit"}}Für diesen PC ändern</a></div>
+    <p class="muted small">Herkunft: PC vor Gruppe vor global.</p>
+    <table class="tbl">
+      <tbody>
+        {{range .Settings}}<tr><td class="muted">{{.Label}}</td><td>{{.Value}}</td><td class="right"><span class="src">{{.Origin}}</span></td></tr>{{end}}
+      </tbody>
+    </table>
+  </section>
+  <section class="card pad" aria-labelledby="exc">
+    <div class="row"><h2 id="exc">Ausnahmen für diesen PC</h2><a href="/ausnahmen?bereich=pc:{{$pc.ID}}#new" class="btn small-btn">{{template "icon" "plus"}}Ausnahme hinzufügen</a></div>
+    {{if .Exclusions}}
+    <table class="tbl">
+      <thead><tr><th>Ziel</th><th>Wirkung</th><th>Herkunft</th></tr></thead>
+      <tbody>
+        {{range .Exclusions}}
+        <tr>
+          <td><span class="mono">{{.Rule.Target}}</span>{{if .Rule.Reason}}<div class="small muted">{{.Rule.Reason}}</div>{{end}}</td>
+          <td>{{if not .Active}}<span class="badge t-off">{{.Shadowed}}</span>{{else if eq .Rule.Action "allow"}}<span class="badge t-run">freigegeben</span>{{else}}<span class="badge t-warn">ausgenommen</span>{{end}}{{if not .Rule.Until.IsZero}} <span class="small muted">bis {{localDate .Rule.Until}}</span>{{end}}</td>
+          <td><span class="src">{{.Origin.Label}}</span></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="muted">Keine Ausnahmen.</p>
+    {{end}}
+  </section>
+</div>
+
+<section class="card" aria-labelledby="inv" id="pc-inventar" data-live>
+  <div class="cardhead row">
+    <div>
+      <h2 id="inv">Inventar</h2>
+      <p class="muted small">{{if .Inventory.CollectedAt.IsZero}}noch kein Inventar{{else}}Stand {{localTime .Inventory.CollectedAt}} · {{.Counts.All}} Einträge, {{.Counts.Updates}} mit Update{{if .Counts.Excluded}}, {{.Counts.Excluded}} mit Update ausgenommen{{end}}, {{.Counts.NotUpdatable}} als SYSTEM nicht aktualisierbar, {{.Counts.Unmanaged}} nicht verwaltet{{if .HideUnmanaged}} (ausgeblendet){{end}}{{end}}</p>
+    </div>
+    <div class="row-tight">
+    {{if .Measuring}}<span class="badge t-run">Größen werden gemessen</span>
+    {{else if .CanMeasure}}<form method="post" action="/pcs/{{$pc.ID}}/messen" class="inline">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <button type="submit" class="btn small-btn" title="Misst die Installationsordner der Programme ohne Angabe des Installers">Fehlende Größen messen</button>
+    </form>{{end}}
+    {{if .Counts.Unmanaged}}
+    {{if .HideUnmanaged}}<a href="/pcs/{{$pc.ID}}#inv" class="btn small-btn">Nicht verwaltete zeigen ({{.Counts.Unmanaged}})</a>
+    {{else}}<a href="/pcs/{{$pc.ID}}?verwaltet=1#inv" class="btn small-btn">Nicht verwaltete ausblenden ({{.Counts.Unmanaged}})</a>{{end}}
+    {{end}}
+    </div>
+  </div>
+  {{if .Packages}}
+  <div class="scroll">
+    <table class="tbl">
+      <thead><tr><th>Programm</th><th>Paket-ID</th><th>Typ</th><th>Installiert</th><th>Verfügbar</th><th>Größe <span class="small">(laut Installer)</span></th><th>Zustand</th></tr></thead>
+      <tbody>
+        {{range .Packages}}
+        <tr{{if .Excluded}} class="excluded"{{end}}>
+          <td class="strong">{{.Name}}</td>
+          <td class="mono wrap">{{if eq .Source "winget"}}<a href="/software/paket/{{.ID}}">{{.ID}}</a>{{else}}{{.ID}}{{end}}</td>
+          <td class="mono">{{.InstallerType}}</td>
+          <td class="mono">{{.InstalledVersion}}</td>
+          <td class="mono avail">{{.AvailableVersion}}</td>
+          <td class="nowrap">{{if .Size}}{{size .Size}}{{if eq .SizeFrom "measured"}}<div class="muted small">gemessen {{.MeasuredAt.Local.Format "02.01.2006"}}</div>{{end}}{{else}}–{{end}}</td>
+          <td>
+            {{if ne .Source "winget"}}<span class="badge t-off">nicht verwaltet</span>{{if .Removing}} <span class="badge t-run">wird entfernt</span>{{else if .RemoveHref}} <a href="{{.RemoveHref}}" class="small nowrap">Entfernen …</a>{{else if .OnlyLocal}}<div class="muted small">nur am PC entfernbar: {{.OnlyLocal}}</div>{{end}}
+            {{else if and .UpdateAvailable .NotUpdatable}}<span class="badge t-off">nicht aktualisierbar</span><div class="muted small">MSIX: winget kann es als SYSTEM nicht einspielen.</div>
+            {{else if and .UpdateAvailable .Excluded}}<span class="badge t-lock">{{template "icon" "lock"}}ausgenommen</span><div class="muted small">Update wird bei Läufen nicht eingespielt. Ausnahme {{.Exclusion}}</div>
+            {{else if .UpdateAvailable}}<span class="badge t-warn">Update verfügbar</span>
+            {{else if .Excluded}}<span class="badge t-ok">aktuell</span><div class="muted small">{{template "icon" "lock"}}Ausnahme {{.Exclusion}}</div>
+            {{else}}<span class="badge t-ok">aktuell</span>{{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+</section>
+
+<section class="card" aria-labelledby="runs" id="pc-laeufe" data-live>
+  <div class="cardhead row"><h2 id="runs">Letzte Läufe</h2>{{if .Runs}}<a href="/laeufe?pc={{$pc.ID}}" class="small">alle Läufe dieses PCs</a>{{end}}</div>
+  {{if .Runs}}
+  <div class="scroll">
+    <table class="tbl">
+      <thead><tr><th>Ende</th><th>Ausgelöst</th><th>Ergebnis</th><th>Pakete</th><th></th></tr></thead>
+      <tbody>
+        {{range .Runs}}
+        <tr>
+          <td class="nowrap">{{localTime .FinishedAt}}</td>
+          <td>{{.Trigger}}</td>
+          <td><span class="badge {{.Tone}}">{{.StatusText}}</span></td>
+          <td class="small">{{.Summary}}</td>
+          <td class="right"><a href="/laeufe/{{.ID}}">Bericht</a></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="pad muted">Noch kein abgeschlossener Lauf.</p>
+  {{end}}
+</section>
+
+<section class="card" aria-labelledby="jobs" id="pc-auftraege" data-live>
+  <div class="cardhead"><h2 id="jobs">Aufträge</h2></div>
+  {{if .Jobs}}
+  <div class="scroll">
+    <table class="tbl">
+      <thead><tr><th>Befehl</th><th>Zustand</th><th>Erteilt</th><th>Von</th><th>Ergebnis</th></tr></thead>
+      <tbody>
+        {{range .Jobs}}
+        <tr>
+          <td><span class="mono">{{.Command.Name}}</span>{{if .Command.Params}} <span class="mono muted small">{{printf "%s" .Command.Params}}</span>{{end}}</td>
+          <td><span class="badge {{jobTone .Status}}">{{jobState .Status}}</span>{{if .Error}} <span class="mono muted">{{.Error}}</span>{{end}}</td>
+          <td class="nowrap">{{localTime .Command.IssuedAt}}</td>
+          <td>{{.CreatedBy}}</td>
+          <td class="small">{{.Detail}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="pad muted">Noch keine Aufträge.</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}

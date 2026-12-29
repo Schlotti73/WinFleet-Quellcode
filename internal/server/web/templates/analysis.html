@@ -1,0 +1,88 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+{{$p := .}}
+<div class="crumbs muted small"><a href="/speicher">Speicher</a> › Analyse</div>
+<div class="pagehead">
+  <h1>Analyse</h1>
+  <p class="muted">Was die gesicherten PCs gemeinsam haben und woraus ihre letzten Stände bestehen. Ändert nichts.</p>
+</div>
+{{if not .Configured}}
+<section class="card pad" id="analyse" data-live><p class="muted">Die Datensicherung ist noch nicht eingerichtet, siehe <a href="/speicher">Speicher</a>.</p></section>
+{{else}}
+<section class="card pad" aria-labelledby="wahl">
+  <h2 id="wahl">Neue Auswertung</h2>
+  <form method="post" action="/speicher/analyse" class="inline-form">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <label for="pc">PC</label>
+    <select id="pc" name="pc"><option value="">alle PCs</option>{{range .Choices}}<option value="{{.ID}}"{{if eq .ID $p.A}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+    <label for="pc2">verglichen mit</label>
+    <select id="pc2" name="pc2"><option value="">–</option>{{range .Choices}}<option value="{{.ID}}"{{if eq .ID $p.B}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+    <button type="submit" class="btn primary">Auswerten</button>
+  </form>
+  <p class="muted small">Ohne PC geht es schnell. Mit PC liest der Server auch dessen letzten Stand, bei großen Ständen einige Minuten; Sicherungen laufen weiter.</p>
+</section>
+
+<div class="stack" id="analyse" data-live>
+{{if .Running}}<p class="note" role="status">Auswertung für {{.Running}} läuft seit {{localTime .Since}}. Das Ergebnis erscheint hier von selbst.</p>{{end}}
+{{with .Failed}}<p class="alert" role="alert">{{.}}</p>{{end}}
+{{if .Stored}}
+<nav class="range" aria-label="Gespeicherte Auswertungen">{{range .Stored}}<a href="/speicher/analyse?wahl={{.Key}}" class="btn small-btn{{if .On}} on{{end}}"{{if .On}} aria-current="true"{{end}}>{{.Label}} <span class="small">{{localTime .At}}</span></a>{{end}}</nav>
+{{end}}
+{{with .Report}}
+<section class="card" aria-labelledby="jepc">
+  <div class="cardhead row"><div><h2 id="jepc">Je PC, alle Stände</h2><p class="hint">Stand vom {{localTime .At}}, gestartet von {{.By}}, Dauer {{$p.Took}}. Jedes Stück Daten zählt einmal.</p></div>
+    <a href="/speicher/analyse.csv?wahl={{$p.Key}}" class="btn small-btn">{{template "icon" "download"}}CSV</a></div>
+  {{if $p.Usage}}
+  <div class="scroll"><table class="tbl">
+    <thead><tr><th>PC</th><th class="right">Nur dieser PC</th><th class="right">gespeichert</th><th class="right">Gemeinsam</th><th class="right">gespeichert</th></tr></thead>
+    <tbody>{{range $p.Usage}}<tr><td class="strong">{{.Name}}</td><td class="right">{{size .Own.Raw}}</td><td class="right">{{size .Own.Stored}}</td><td class="right">{{size .Shared.Raw}}</td><td class="right">{{size .Shared.Stored}}</td></tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<p class="pad muted">Noch kein Stand im Repository.</p>{{end}}
+</section>
+{{if .Levels}}
+<section class="card" aria-labelledby="stufen">
+  <div class="cardhead"><h2 id="stufen">Genutzt von so vielen PCs</h2><p class="hint">Zeigt, wie viel sich mehrere PCs teilen; Grundlage für die Hochrechnung auf weitere PCs.</p></div>
+  <div class="scroll"><table class="tbl">
+    <thead><tr><th>PCs</th><th class="right">Daten</th><th class="right">gespeichert</th></tr></thead>
+    <tbody>{{range .Levels}}<tr><td>{{.PCs}}</td><td class="right">{{size .Raw}}</td><td class="right">{{size .Stored}}</td></tr>{{end}}</tbody>
+  </table></div>
+</section>
+{{end}}
+{{range $p.Stands}}
+<section class="card" aria-label="Letzter Stand von {{.Name}}">
+  <div class="cardhead"><h2>{{.Name}}, letzter Stand</h2>
+  {{if .Snapshot}}<p class="hint">Vom {{localTime .Created}}: {{.Total.Files}} Dateien, {{size .Total.Size}}. Nur dieser PC {{size .Total.Own.Raw}}, gemeinsam {{size .Total.Shared.Raw}} vor der Kompression. Dateien bis 128 KiB: {{.Small.Files}}, {{size .Small.Size}}.</p>{{else}}<p class="hint">Kein Stand im Repository.</p>{{end}}</div>
+  {{range .Tables}}
+  <h3 class="subhead">{{.Title}}</h3>
+  <div class="scroll"><table class="tbl">
+    <thead><tr><th>Name</th><th class="right">Dateien</th><th class="right">Größe</th><th class="right">Nur dieser PC</th><th class="right">Gemeinsam</th></tr></thead>
+    <tbody>{{range .Rows}}<tr><td class="mono">{{.Name}}</td><td class="right">{{.Files}}</td><td class="right">{{size .Size}}</td><td class="right">{{size .Own.Raw}}</td><td class="right">{{size .Shared.Raw}}</td></tr>{{end}}</tbody>
+  </table></div>
+  {{if .More}}<p class="cardfoot small muted">{{.More}} weitere in der CSV.</p>{{end}}
+  {{end}}
+  {{if .Excluded}}
+  <h3 class="subhead">Ausgenommen im Lauf vom {{localTime .ExcludedAt}}</h3>
+  <div class="scroll"><table class="tbl">
+    <thead><tr><th>Ausschluss</th><th class="right">Dateien</th><th class="right">Größe</th></tr></thead>
+    <tbody>{{range $i, $e := .Excluded}}{{if lt $i $p.Top}}<tr><td class="mono">{{$e.Label}}</td>{{if $e.NotCounted}}<td colspan="2" class="right muted">nicht gezählt</td>{{else}}<td class="right">{{$e.Files}}</td><td class="right">{{size $e.Bytes}}</td>{{end}}</tr>{{end}}{{end}}</tbody>
+  </table></div>
+  {{end}}
+</section>
+{{end}}
+{{with .Match}}
+<section class="card" aria-labelledby="gleich">
+  <div class="cardhead"><h2 id="gleich">Gleiche Pfade in beiden Ständen</h2><p class="hint">Größe beim ersten PC.</p></div>
+  <div class="scroll"><table class="tbl">
+    <thead><tr><th>Vergleich</th><th class="right">Dateien</th><th class="right">Größe</th></tr></thead>
+    <tbody>{{range matchRows .}}<tr><td>{{.What}}</td><td class="right">{{.Files}}</td><td class="right">{{size .Size}}</td></tr>{{end}}</tbody>
+  </table></div>
+</section>
+{{end}}
+{{else}}
+{{if not .Running}}<section class="card pad"><p class="muted">Zu dieser Auswahl gibt es noch keine Auswertung.</p></section>{{end}}
+{{end}}
+</div>
+{{end}}
+{{end}}
+{{end}}

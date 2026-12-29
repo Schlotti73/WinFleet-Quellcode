@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Setup des winfleet-Agents (M8, E1). Bauen mit installer\Build-Msi.ps1.
+
+  msiexec /i winfleet-agent.msi SERVER=https://update.lan:8443 CAFP=<Fingerabdruck> TOKEN=<Token> /qn
+
+  - Startbedingung: Windows 11 (Build 22000 oder höher) und x64; winget prüft der Agent
+    selbst (msi-check), das Setup installiert nichts nach.
+  - TOKEN ist Secure und Hidden. Die Beitrittsdaten schreibt die Aktion WriteEnrollData
+    (installer\EnrollAction, C#) nach HKLM\SOFTWARE\WinFleet\Enroll, mit Rechten nur für
+    SYSTEM und Administratoren (geschützt, ohne Vererbung). Nicht über die Registry-Tabelle:
+    Windows Installer protokolliert deren Werte (RegAddValue) auch für versteckte
+    Eigenschaften im Klartext. Der Dienst tritt beim ersten Start bei und löscht den Schlüssel.
+  - Deinstallieren entfernt Dienst, Ablage %ProgramData%\wus samt Zertifikat und
+    privatem Schlüssel und einen übrig gebliebenen Update-Wächter.
+
+  Die UpgradeCode nie ändern, sonst erkennt ein neues MSI das alte nicht mehr.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Package Name="WinFleet Agent" Manufacturer="WinFleet" Version="$(var.Version)"
+           UpgradeCode="9C4A642B-EC5C-40F8-B858-FB6EC7A85682" Scope="perMachine" Language="1031" Codepage="1252"
+           InstallerVersion="500" Compressed="yes">
+    <SummaryInformation Description="WinFleet Agent $(var.Version)" Manufacturer="WinFleet" />
+    <MajorUpgrade DowngradeErrorMessage="Eine neuere Version des WinFleet Agents ist schon installiert." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="SERVER" Secure="yes" />
+    <Property Id="CAFP" Secure="yes" />
+    <Property Id="TOKEN" Secure="yes" Hidden="yes" />
+    <!-- CustomActionData der Aktion WriteEnrollData; versteckt, weil sie das Token enthält. -->
+    <Property Id="WriteEnrollData" Hidden="yes" />
+
+    <!-- Windows Installer meldet ab Windows 8.1 eine feste Version; maßgeblich ist die Build-Nummer. -->
+    <Property Id="WINBUILD">
+      <RegistrySearch Id="WinBuild" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="CPUARCH">
+      <RegistrySearch Id="CpuArch" Root="HKLM" Key="SYSTEM\CurrentControlSet\Control\Session Manager\Environment" Name="PROCESSOR_ARCHITECTURE" Type="raw" Bitness="always64" />
+    </Property>
+
+    <Launch Condition="Installed OR (VersionNT64 AND CPUARCH = &quot;AMD64&quot;)"
+            Message="Der WinFleet Agent läuft nur auf Windows 11 x64. Dieses System ist kein x64-Windows (ARM64 wird nicht unterstützt)." />
+    <Launch Condition="Installed OR (WINBUILD &gt;= 22000)"
+            Message="Der WinFleet Agent läuft nur auf Windows 11 (Build 22000 oder höher). Windows 10 und Windows Server werden nicht unterstützt." />
+    <Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR (SERVER AND CAFP AND TOKEN)"
+            Message="Für die Erstinstallation fehlen SERVER, CAFP oder TOKEN: msiexec /i winfleet-agent.msi SERVER=https://host:8443 CAFP=&lt;Fingerabdruck&gt; TOKEN=&lt;Token&gt;" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="WinFleet">
+        <Directory Id="RUNTIMEDIR" Name="runtime" />
+      </Directory>
+    </StandardDirectory>
+
+    <ComponentGroup Id="Agent" Directory="INSTALLFOLDER">
+      <Component Id="AgentExe" Bitness="always64">
+        <File Id="AgentExe" Source="$(var.AgentExe)" Name="winfleet-agent.exe" KeyPath="yes" />
+        <ServiceInstall Id="AgentService" Name="winfleet-agent" DisplayName="WinFleet Agent"
+                        Description="Hält diesen PC über den winfleet-Server mit Updates versorgt."
+                        Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Arguments="service" Vital="yes">
+          <!-- Verzögerter Start und die gestaffelten Wartezeiten setzt der Dienst beim Start
+               selbst (service.EnsureRecovery), wie bei winfleet-agent install. -->
+          <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="restart"
+                              RestartServiceDelayInSeconds="60" ResetPeriodInDays="1" />
+        </ServiceInstall>
+        <ServiceControl Id="AgentServiceControl" Name="winfleet-agent" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+      </Component>
+      <Component Id="RuntimeZip" Directory="RUNTIMEDIR" Bitness="always64">
+        <File Id="RuntimeZip" Source="$(var.RuntimeZip)" Name="$(var.RuntimeName)" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="Main" Title="WinFleet Agent" Level="1">
+      <ComponentGroupRef Id="Agent" />
+    </Feature>
+
+    <!-- winget prüfen, nachdem die Datei liegt und bevor der Dienst startet. Scheitert die
+         Prüfung, wird die Installation zurückgenommen; die Meldung steht im Installationslog. -->
+    <SetProperty Id="CheckPrerequisites" Value="&quot;[#AgentExe]&quot; msi-check" Before="CheckPrerequisites" Sequence="execute" />
+    <CustomAction Id="CheckPrerequisites" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec64" Execute="deferred" Return="check" Impersonate="no" />
+
+    <!-- Beitrittsdaten nur bei einer Installation mit TOKEN, nach der Prüfung und vor dem
+         Dienststart. HideTarget hält CustomActionData aus dem Log; bei Abbruch entfernt die
+         Rücknahme den Schlüssel wieder. -->
+    <Binary Id="EnrollActionDll" SourceFile="$(var.EnrollAction)" />
+    <SetProperty Id="WriteEnrollData" Value="SERVER=[SERVER];CAFP=[CAFP];TOKEN=[TOKEN]" Before="WriteEnrollData" Sequence="execute" Condition="TOKEN AND NOT REMOVE" />
+    <CustomAction Id="WriteEnrollData" BinaryRef="EnrollActionDll" DllEntry="WriteEnrollData" Execute="deferred" Return="check" Impersonate="no" HideTarget="yes" />
+    <CustomAction Id="WriteEnrollDataRollback" BinaryRef="EnrollActionDll" DllEntry="RemoveEnrollData" Execute="rollback" Return="ignore" Impersonate="no" />
+
+    <!-- Beim Deinstallieren (nicht beim Upgrade) Ablage, Identität und Wächter entfernen. -->
+    <SetProperty Id="PurgeAgentData" Value="&quot;[#AgentExe]&quot; purge" Before="PurgeAgentData" Sequence="execute" />
+    <CustomAction Id="PurgeAgentData" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec64" Execute="deferred" Return="ignore" Impersonate="no" />
+
+    <InstallExecuteSequence>
+      <Custom Action="CheckPrerequisites" After="InstallFiles" Condition="NOT Installed AND NOT REMOVE" />
+      <Custom Action="WriteEnrollDataRollback" After="CheckPrerequisites" Condition="TOKEN AND NOT REMOVE" />
+      <Custom Action="WriteEnrollData" After="WriteEnrollDataRollback" Condition="TOKEN AND NOT REMOVE" />
+      <Custom Action="PurgeAgentData" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

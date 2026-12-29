@@ -1,0 +1,92 @@
+{{define "report"}}
+<article class="report">
+  <header class="rhead">
+    <div class="rkicker">Lauf-Bericht · WinFleet</div>
+    <div class="rtitle">
+      <h1>{{.Run.Hostname}}, {{localTime .Run.FinishedAt}}</h1>
+      <span class="badge {{.Tone}}">{{.StatusText}}</span>
+    </div>
+    <p class="rsummary">{{.Summary}}</p>
+  </header>
+
+  {{if .Parts}}
+  <div class="rparts">
+    {{range .Parts}}
+    <div class="rpart">
+      <div class="rpart-head"><span class="strong">{{.Title}}</span><span class="badge {{.Tone}}">{{.State}}</span></div>
+      {{if .Detail}}<div class="small">{{.Detail}}</div>{{end}}
+    </div>
+    {{end}}
+  </div>
+  {{end}}
+
+  <dl class="kv">
+    <dt>Ausgelöst</dt><dd>{{.Trigger}}</dd>
+    <dt>Zeit</dt><dd>{{if not .Run.StartedAt.IsZero}}{{localSeconds .Run.StartedAt}} bis {{end}}{{localSeconds .Run.FinishedAt}}{{if .Duration}} ({{.Duration}}){{end}}</dd>
+    <dt>PC</dt><dd>{{.Run.Hostname}}{{if .Run.Group}}, Gruppe {{.Run.Group}}{{end}} · Windows {{.Run.OSVersion}}, Build {{.Run.OSBuild}}</dd>
+    <dt>Agent</dt><dd><span class="mono">{{.Run.AgentVersion}}</span>{{if .Run.RuntimeVersion}}, Laufzeitpaket <span class="mono">{{.Run.RuntimeVersion}}</span>{{end}}</dd>
+    <dt>Ergebnis</dt><dd><span class="mono">{{.Run.Status}}</span>{{if .Run.Error}} / <span class="mono">{{.Run.Error}}</span>{{end}}</dd>
+    <dt>Lauf-ID</dt><dd class="mono">{{.Run.ID}}</dd>
+  </dl>
+
+  <section class="rsec" aria-labelledby="r-pkgs">
+    <h2 id="r-pkgs">Programme (winget)</h2>
+    <p class="muted small">Je Paket bis zu 3 Versuche, 30 Minuten Zeitlimit. Erfolg zählt nur, wenn winget danach die neue Version meldet.</p>
+    {{if .Items}}
+    <div class="scroll">
+      <table class="tbl">
+        <thead><tr><th>Programm</th><th>Ergebnis</th><th>Version vorher → nachher</th><th>Versuche</th><th>Fehlercode</th></tr></thead>
+        <tbody>
+          {{range .Items}}
+          <tr>
+            <td><div class="strong">{{if .Name}}{{.Name}}{{else}}{{.ID}}{{end}}</div><div class="mono muted">{{.ID}}</div></td>
+            <td><span class="badge {{.Tone}}">{{.Label}}</span></td>
+            <td class="mono nowrap">{{.Versions}}</td>
+            <td>{{if .Attempts}}{{.Attempts}}{{else}}–{{end}}</td>
+            <td><div class="mono">{{.Error}}</div>{{if .Note}}<div class="small muted">{{.Note}}</div>{{end}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else}}
+    <p class="muted">Keine Pakete in diesem Lauf.</p>
+    {{end}}
+  </section>
+
+  {{if .WUItems}}
+  <section class="rsec" aria-labelledby="r-wu">
+    <h2 id="r-wu">Windows Update</h2>
+    <p class="muted small">Nur Sicherheitsupdates, kritische Updates und Rollups. Treiber und Funktionsupdates nie (E14).</p>
+    <div class="scroll">
+      <table class="tbl">
+        <thead><tr><th>Update</th><th>Ergebnis</th><th>Fehlercode</th></tr></thead>
+        <tbody>
+          {{range .WUItems}}
+          <tr>
+            <td><div class="strong">{{.Name}}</div><div class="mono muted">{{.ID}}</div></td>
+            <td><span class="badge {{.Tone}}">{{.Label}}</span></td>
+            <td><div class="mono">{{.Error}}</div>{{if .Note}}<div class="small muted">{{.Note}}</div>{{end}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {{end}}
+
+  {{if .Timeline}}
+  <section class="rsec" aria-labelledby="r-log">
+    <h2 id="r-log">Verlauf</h2>
+    <ol class="timeline">
+      {{range .Timeline}}<li><span class="mono muted">{{.Time}}</span><span>{{.Text}}</span></li>{{end}}
+    </ol>
+  </section>
+  {{end}}
+
+  <footer class="rfoot">
+    <span>Erzeugt von winfleet-server am {{localTime .Generated}}. Wird am {{localTime .DeleteOn}} gelöscht (90 Tage).</span>
+    <span>Programmnamen und Meldungen stammen vom PC und werden unverändert, aber maskiert wiedergegeben. Fehlercodes stehen im Original.</span>
+  </footer>
+</article>
+{{end}}

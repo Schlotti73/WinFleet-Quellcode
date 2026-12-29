@@ -1,0 +1,53 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+{{$p := .}}
+<section class="card pad" aria-labelledby="su">
+  <div class="row"><h1 id="su">Suche in allen Ständen</h1><a href="{{.Back}}" class="btn small-btn">Zurück zum Stand</a></div>
+  <p class="muted small">{{if .Foreign}}{{.Foreign}}, der alte PC von {{.PC.Hostname}}{{else}}{{.PC.Hostname}}{{end}}. Gesucht wird in Namen von Dateien und Ordnern.</p>
+  <form method="get" action="{{.Base}}/suche" role="search" class="searchbox">
+    <input type="hidden" name="pfad" value="{{.Path}}">
+    <div class="inline-form">
+      <label for="q">Name</label>
+      <input type="search" id="q" name="q" value="{{.Text}}" maxlength="200" placeholder="Teil des Namens oder *.docx" class="wide">
+      <button type="submit" class="btn primary small-btn">Suchen</button>
+    </div>
+    <div class="inline-form">
+      <select name="zeit" aria-label="Zeitraum meint"><option value="gesichert">gesichert</option><option value="geaendert"{{if .Changed}} selected{{end}}>geändert</option></select>
+      <label for="von">von</label><input type="date" id="von" name="von" value="{{.From}}">
+      <label for="bis">bis</label><input type="date" id="bis" name="bis" value="{{.To}}">
+    </div>
+    <div class="inline-form">
+      {{if .Path}}<label><input type="checkbox" name="hier" value="1"{{if .Here}} checked{{end}}> nur in <span class="mono">{{.Path}}</span> und darunter</label>{{end}}
+      <label><input type="checkbox" name="weg" value="1"{{if .Deleted}} checked{{end}}> nur gelöschte (fehlen im neuesten Stand)</label>
+    </div>
+  </form>
+  {{if .Waiting}}<p class="note">{{.Waiting}} {{if eq .Waiting 1}}Stand ist{{else}}Stände sind{{end}} noch nicht im Index und {{if eq .Waiting 1}}fehlt{{else}}fehlen{{end}} in der Suche. Der Server liest sie im Hintergrund ein.</p>{{end}}
+</section>
+{{if .Done}}
+<section class="card" aria-labelledby="tr">
+  <div class="cardhead"><h2 id="tr">{{if .More}}Mehr als {{.Limit}} Treffer{{else}}{{len .Hits}} Treffer{{end}}</h2>{{if .More}}<p class="hint">Gezeigt sind die ersten {{.Limit}} nach Name. Fassen Sie die Suche enger.</p>{{end}}</div>
+  {{if .Hits}}
+  <div class="scroll"><table class="tbl files">
+    <thead><tr><th>Name</th><th>Ordner</th><th class="right">Größe</th><th>geändert</th><th>zuletzt gesichert</th><th>Fassungen</th><th></th></tr></thead>
+    <tbody>{{range .Hits}}
+      <tr>
+        <td class="fname">{{if .Open}}<a href="{{.Open}}" class="strong">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{if eq (print .Kind) "symlink" "junction"}} <span class="small muted">→ {{.Target}}</span>{{end}}</td>
+        <td class="fname small">{{if .Dir}}<a href="{{.Folder}}">{{.Dir}}</a>{{end}}</td>
+        <td class="right nowrap">{{if eq (print .Kind) "file" "hardlink"}}{{size .Size}}{{end}}</td>
+        <td class="nowrap">{{if not .Modified.IsZero}}{{localTime .Modified}}{{end}}</td>
+        <td class="nowrap">{{localTime .Last}}{{if .Gone}} <span class="badge t-warn">gelöscht</span>{{end}}</td>
+        <td class="nowrap">{{if .Versions}}<a href="{{.Versions}}">{{.Entry.Versions}} Fass.</a>{{end}}</td>
+        <td>{{if .Download}}<form method="post" action="{{.Post}}/herunterladen" class="rowbtns">
+          <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="nur" value="{{.Full}}">
+          <button type="submit" class="iconbtn" title="{{if .Open}}Als ZIP herunterladen{{else}}Herunterladen{{end}}" aria-label="{{.Name}} herunterladen">{{template "icon" "download"}}</button>
+          {{if $p.Restore}}<button type="submit" class="iconbtn" formaction="{{.Post}}/zurueckschreiben" title="Auf den PC zurückschreiben, nach WinFleet-Wiederherstellung" aria-label="{{.Name}} zurückschreiben">{{template "icon" "restart"}}</button>{{end}}
+        </form>{{end}}</td>
+      </tr>
+    {{end}}</tbody>
+  </table></div>
+  {{else}}<p class="pad muted">Kein Name passt{{if or .From .To .Deleted .Here}}; vielleicht hilft weniger Eingrenzung{{end}}.</p>{{end}}
+</section>
+{{end}}
+{{end}}
+{{end}}

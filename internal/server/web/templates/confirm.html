@@ -1,0 +1,27 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+<section class="card pad confirm{{if .Danger}} danger-card{{end}}" aria-labelledby="ch">
+  <h1 id="ch">{{.Heading}}</h1>
+  <p>Betroffen ({{len .Targets}}):</p>
+  <ul class="plain strong">{{range .Targets}}<li>{{.}}</li>{{end}}</ul>
+  <p>{{.Text}}</p>
+  {{range .Warnings}}<p class="alert">{{.}}</p>{{end}}
+  <form method="post" action="{{.Action}}" class="form">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    {{if .Reason}}
+    <label for="grund">Grund (steht im Audit-Log)</label>
+    <input id="grund" name="grund" type="text" maxlength="200">
+    {{end}}
+    {{if .Type}}
+    <label for="bestaetigung">Zur Bestätigung {{.TypeLabel}} eingeben: <span class="mono">{{.Type}}</span></label>
+    <input id="bestaetigung" name="bestaetigung" type="text" autocomplete="off" spellcheck="false" required maxlength="300">
+    {{end}}
+    <div class="row-tight">
+      <a href="{{.Cancel}}" class="btn">{{or .Back "Abbrechen"}}</a>
+      <button type="submit" class="btn {{if .Danger}}danger-solid{{else}}primary{{end}}">{{.Button}}</button>
+    </div>
+  </form>
+</section>
+{{end}}
+{{end}}

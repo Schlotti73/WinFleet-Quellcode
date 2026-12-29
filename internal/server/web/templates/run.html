@@ -1,0 +1,43 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+{{$def := eq .Kind "defender"}}
+{{$parts := .Parts}}
+<section class="card pad confirm" aria-labelledby="rh">
+  <h1 id="rh">{{if $def}}Defender-Update{{else}}Lauf{{end}} auf {{len .Targets}} {{if eq (len .Targets) 1}}PC{{else}}PCs{{end}} starten?</h1>
+  {{if .Targets}}
+  {{if $def}}
+  <p>Die PCs laden sofort neue Definitionen für Microsoft Defender. Das läuft im Hintergrund und stört angemeldete Nutzer nicht.</p>
+  {{else}}
+  <p>Der Lauf startet sofort, auch wenn jemand angemeldet ist. Pakete mit Ausnahme werden übersprungen.</p>
+  {{end}}
+  <ul class="plain">
+    {{range .Targets}}<li><span class="strong">{{.Hostname}}</span>{{if .Offline}} <span class="badge t-off">offline</span>{{end}}{{if .Running}} <span class="badge t-run">{{if $def}}Defender-Update{{else}}Lauf{{end}} schon offen, wird übersprungen</span>{{end}}</li>{{end}}
+  </ul>
+  {{if .Offline}}<p class="muted small">{{.Offline}} davon offline: Der Auftrag wartet, bis sich der PC meldet, und verfällt nach {{.Lifetime}}.</p>{{end}}
+  {{end}}
+  {{if .Skipped}}<p class="alert">Nicht möglich für: {{range $i, $s := .Skipped}}{{if $i}}, {{end}}{{$s}}{{end}}</p>{{end}}
+  {{if .Targets}}
+  <form method="post" action="{{if $def}}/pcs/alle/defender{{else}}/pcs/ausfuehren/start{{end}}" class="form">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <input type="hidden" name="zurueck" value="{{.Back}}">
+    {{range .Targets}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
+    {{if not $def}}
+    <fieldset class="parts">
+      <legend>Teile</legend>
+      <label class="check"><input type="checkbox" name="teil" value="winget"{{if or (not $parts) (index $parts "winget")}} checked{{end}}> Programme aus winget aktualisieren</label>
+      <label class="check"><input type="checkbox" name="teil" value="wu"{{if or (not $parts) (index $parts "wu")}} checked{{end}}> Windows Update (Sicherheit, kritisch, Rollups; nie Treiber oder Funktionsupdates)</label>
+      <label class="check"><input type="checkbox" name="teil" value="reboot"{{if or (not $parts) (index $parts "reboot")}} checked{{end}}> Neustart nach der Regel des PCs <span class="small muted">(automatisch nur im Wartungsfenster; sonst bleibt er ausstehend, dann „Neustart …“ auf der PC-Seite)</span></label>
+    </fieldset>
+    {{end}}
+    <div class="row-tight">
+      <a href="{{.Back}}" class="btn">Abbrechen</a>
+      <button type="submit" class="btn primary">Auf {{len .Targets}} {{if eq (len .Targets) 1}}PC{{else}}PCs{{end}} {{if $def}}aktualisieren{{else}}starten{{end}}</button>
+    </div>
+  </form>
+  {{else}}
+  <p><a href="{{.Back}}" class="btn">Zurück</a></p>
+  {{end}}
+</section>
+{{end}}
+{{end}}

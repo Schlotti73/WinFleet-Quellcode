@@ -1,0 +1,38 @@
+{{/* Aktionen mit Balken (batches.go). Aufruf mit batchArgs: Liste, CSRF und
+     Rücksprung nach dem Schließen. Die Liste der PCs ist anfangs zu;
+     static/refresh.js hält sie beim Nachladen offen (id an details). */}}
+{{define "batches"}}
+<ul class="batches">
+  {{range .List}}
+  <li>
+    <div class="row">
+      <span><span class="strong">{{.Label}}</span> <span class="muted small">{{localTime .Started}} · {{.By}}</span></span>
+      <span class="batchend">
+        {{if .Active}}<span class="badge t-run">läuft</span>{{else if .HasError}}<span class="badge t-err">abgeschlossen, mit Fehlern</span>{{else}}<span class="badge t-ok">abgeschlossen</span>{{end}}
+        {{if not .Active}}<form method="post" action="/aktionen/{{.ID}}/schliessen" class="inline">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="zurueck" value="{{$.Back}}">
+          <button type="submit" class="iconbtn" title="Schließen" aria-label="Aktion {{.Label}} schließen">{{template "icon" "close"}}</button>
+        </form>{{end}}
+      </span>
+    </div>
+    <div class="barwrap"><svg class="bar" viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label="{{.Summary}}"><rect class="seg-wait" x="0" y="0" width="100" height="10"/>{{range .Segs}}<rect class="{{.Class}}" x="{{.X}}" y="0" width="{{.W}}" height="10"/>{{end}}</svg></div>
+    <details class="batchpcs" id="aktion-{{.ID}}">
+      <summary class="muted small">{{.Summary}}</summary>
+      <table class="tbl compact">
+        <thead><tr><th>PC</th><th>Zustand</th><th>Meldung</th><th></th></tr></thead>
+        <tbody>
+          {{range .Rows}}
+          <tr>
+            <td><a href="/pcs/{{.AgentID}}">{{.Host}}</a></td>
+            <td><span class="badge {{.Tone}}">{{.State}}</span></td>
+            <td class="small">{{if .Error}}<span class="mono">{{.Error}}</span>{{end}}{{if and .Error .Detail}} · {{end}}{{.Detail}}</td>
+            <td class="right small">{{if .Report}}<a href="{{.Report}}">{{.Link}}</a>{{end}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </details>
+  </li>
+  {{end}}
+</ul>
+{{end}}

@@ -1,0 +1,33 @@
+WinFleet
+Copyright (c) 2026 Schlotti73
+Lizenziert unter der EUPL, Version 1.2
+Quellcode: https://github.com/Schlotti73/WinFleet-Quellcode
+
+Hinweise zur Nutzung
+
+- WinFleet ist ein privates Projekt. Der Herausgeber gibt es als Privatperson
+  kostenlos, ohne Gewinnabsicht und außerhalb einer Geschäftstätigkeit heraus.
+  Es gibt keinen Anspruch auf Hilfe, Updates oder bestimmte Funktionen.
+
+- Die Nutzung erfolgt auf eigene Gefahr. WinFleet greift tief in Windows ein:
+  Es installiert Updates, installiert und entfernt Programme und startet PCs
+  neu. Dabei können Programme ausfallen und Daten verloren gehen. Vor dem
+  Einsatz bitte an wenigen Rechnern prüfen.
+
+- Die Datensicherung von WinFleet kann fehlschlagen oder unvollständig sein.
+  Sie darf nie die einzige Kopie wichtiger Daten sein. Bitte eine zweite,
+  unabhängige Sicherung führen und das Wiederherstellen regelmäßig proben.
+
+- Bekannte Fehler stehen im Repository WinFleet-Releases, in der Beschreibung
+  der Versionen und unter „Issues“.
+
+- Gewährleistung und Haftung regeln die Artikel 7 und 8 der Lizenz. Haftung,
+  die sich gesetzlich nicht ausschließen lässt, bleibt bestehen, etwa für
+  Vorsatz, für arglistig verschwiegene Fehler und für Schäden an Leben, Körper
+  oder Gesundheit.
+
+- Mitgelieferte Bestandteile anderer (Go und Go-Module, PowerShell 7,
+  Microsoft.WinGet.Client) stehen unter ihren eigenen Lizenzen. Die Texte
+  stehen in DRITTANBIETER.txt.
+
+Diese Hinweise sind keine zusätzlichen Bedingungen; es gilt allein die Lizenz.

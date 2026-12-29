@@ -1,0 +1,20 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+<div class="crumbs muted small"><a href="/software">Software</a> › Aufträge</div>
+<div class="pagehead row">
+  <div>
+    <h1>Software-Aufträge</h1>
+    <p class="muted">Aufträge warten 7 Tage, bis der PC sie abholt, und verfallen dann. Abbrechen geht, solange der PC den Auftrag noch nicht abgeholt hat.</p>
+  </div>
+  <div class="actions">{{if .Open}}<a href="/software/auftraege" class="btn">Alle zeigen</a>{{else}}<a href="/software/auftraege?offen=1" class="btn">Nur offene</a>{{end}}</div>
+</div>
+<section class="card" id="auftraege" data-live>
+  {{if .Rows}}
+  {{template "software_jobs_table" (jobsTable $csrf .Rows "/software/auftraege")}}
+  {{else}}
+  <p class="pad muted">Keine Aufträge.</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}

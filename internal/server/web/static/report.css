@@ -1,0 +1,40 @@
+/* Lauf-Bericht. Im Webinterface ergänzt diese Datei app.css, im Download
+   steht sie allein und eingebettet; deshalb bringt sie die Grundlagen mit.
+   Farben kommen aus den Variablen von app.css (Dunkelmodus), der Wert
+   dahinter gilt im Download, der immer hell ist. */
+.standalone { margin: 0; background: #F4F5F7; color: #16191D; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 14px; line-height: 1.45; padding: 24px 16px; }
+.report { width: 100%; max-width: 1040px; margin: 0 auto; box-sizing: border-box; background: var(--card, #FFFFFF); border: 1px solid var(--line, #DDE1E6); padding: 32px 36px; display: flex; flex-direction: column; gap: 22px; }
+.report h1 { margin: 0; font-size: 26px; font-weight: 650; }
+.report h2 { margin: 0 0 4px; font-size: 18px; font-weight: 650; }
+.report .mono { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 12.5px; }
+.report .muted { color: var(--muted, #5B636E); } .report .small { font-size: 12.5px; } .report .strong { font-weight: 600; } .report .nowrap { white-space: nowrap; }
+.rhead { display: flex; flex-direction: column; gap: 10px; }
+.rkicker { font-size: 12.5px; color: var(--muted, #5B636E); font-weight: 600; }
+.rtitle { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.rsummary { margin: 0; font-size: 15px; }
+.rparts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.rpart { border: 1px solid var(--line, #DDE1E6); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.rpart-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.report .kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 20px; margin: 0; font-size: 13.5px; }
+.report .kv dt { color: var(--muted, #5B636E); } .report .kv dd { margin: 0; }
+.rsec { border-top: 1px solid var(--line, #DDE1E6); padding-top: 20px; }
+.rsec p { margin: 0 0 10px; }
+.report .scroll { overflow-x: auto; }
+.report .tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.report .tbl th { text-align: left; font-weight: 600; color: var(--muted, #5B636E); font-size: 12px; padding: 8px 12px; border-bottom: 1px solid var(--line, #DDE1E6); white-space: nowrap; }
+.report .tbl td { padding: 10px 12px; border-bottom: 1px solid var(--line2, #EBEDF0); vertical-align: top; }
+.report .tbl tr:last-child td { border-bottom: 0; }
+.report .tbl tbody tr:nth-child(even) > td { background: var(--zebra, #F7F8FA); }
+.timeline { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.timeline li { display: grid; grid-template-columns: 80px 1fr; gap: 12px; padding: 4px 0; border-bottom: 1px dashed var(--line2, #EBEDF0); }
+.rfoot { border-top: 1px solid var(--line, #DDE1E6); padding-top: 14px; font-size: 12px; color: var(--muted, #5B636E); display: flex; flex-direction: column; gap: 4px; }
+.report .badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.report .badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.report .t-err { background: var(--err-bg, #FDE8E0); color: var(--err, #9A2E0C); }
+.report .t-crit { background: var(--crit-bg, #9A2E0C); color: #FFFFFF; }
+.report .t-warn { background: var(--warn-bg, #FFF1D6); color: var(--warn, #7A4B00); }
+.report .t-ok { background: var(--ok-bg, #E3F0E8); color: var(--ok, #1E5B36); }
+.report .t-off { background: var(--off-bg, #ECEDEF); color: var(--off, #4A5059); }
+.report .t-run { background: var(--info-bg, #E3EEFB); color: var(--info, #1A4F94); }
+@media (max-width: 640px) { .report { padding: 20px 16px; } }
+@media print { .standalone { background: #FFFFFF; padding: 0; } .report { border: 0; padding: 0; } .badge { border: 1px solid currentColor; } }

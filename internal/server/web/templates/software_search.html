@@ -1,0 +1,47 @@
+{{define "head"}}{{if .Data.Waiting}}<meta http-equiv="refresh" content="2">{{end}}{{end}}
+{{define "content"}}
+{{with .Data}}
+<div class="crumbs muted small"><a href="/software">Software</a> › Suche</div>
+<div class="pagehead row">
+  <div>
+    <h1>Suche nach „{{.Query}}“</h1>
+    <p class="muted small">über {{if .PC}}<a href="/pcs/{{.PCID}}">{{.PC}}</a>{{else}}einen PC{{end}}{{if not .Searched.IsZero}} · {{localSeconds .Searched}}{{end}}</p>
+  </div>
+  <div class="actions"><a href="/software" class="btn">Neue Suche</a></div>
+</div>
+
+{{if .Waiting}}
+<section class="card pad live" aria-live="polite">
+  <p><span class="badge t-run">sucht</span> Die Anfrage liegt bei {{.PC}}. Diese Seite lädt sich alle 2 Sekunden neu.</p>
+  {{if .Busy}}<p class="muted small">Der PC arbeitet gerade einen anderen Auftrag ab; die Suche folgt danach.</p>{{end}}
+</section>
+{{else if .Failed}}
+<p class="alert" role="alert">{{.Failed}}</p>
+{{else}}
+<section class="card" aria-labelledby="hits">
+  <div class="cardhead row"><h2 id="hits">{{len .Hits}} Treffer</h2>{{if .Trunc}}<span class="muted small">weitere nicht gezeigt, bitte genauer suchen</span>{{end}}</div>
+  {{if .Hits}}
+  <div class="scroll">
+    <table class="tbl">
+      <thead><tr><th>Programm</th><th>Paket-ID</th><th>Version</th><th>Installiert auf</th><th></th></tr></thead>
+      <tbody>
+        {{$job := .JobID}}
+        {{range .Hits}}
+        <tr>
+          <td class="strong">{{.Name}}</td>
+          <td class="mono wrap">{{.ID}}</td>
+          <td class="mono">{{.Version}}</td>
+          <td>{{if .PCs}}{{.PCs}} PC{{if ne .PCs 1}}s{{end}}{{else}}<span class="muted">–</span>{{end}}</td>
+          <td class="right"><a href="/software/paket/{{.ID}}?suche={{$job}}" class="btn">Auswählen</a></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="pad muted">Nichts gefunden.</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}
+{{end}}

@@ -1,0 +1,99 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+{{$p := .}}
+<div class="stack">
+<section class="card pad" aria-labelledby="vm">
+  <div class="row">
+    <h1 id="vm">{{.VM.Name}}</h1>
+    <a href="{{.Base}}/vms" class="btn small-btn">Alle VMs dieses Stands</a>
+  </div>
+  <p class="muted small">Virtuelle Maschine auf {{if .Foreign}}{{.Foreign}}, dem alten PC von {{.PC.Hostname}}{{else}}<a href="/pcs/{{.PC.ID}}#sicherung">{{.PC.Hostname}}</a>{{end}}, <a href="{{.Base}}">Stand vom {{localTime .At}}</a></p>
+  <p><span class="badge {{.Status.Tone}}">{{.Status.Text}}</span>{{with .Status.Why}} <span class="small muted">{{.}}</span>{{end}}</p>
+  {{if .Status.Files}}
+  <form method="post" action="{{.Self}}/herunterladen" class="rowbtns vmbtns">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <button type="submit" class="btn small-btn">{{template "icon" "download"}}Alle Dateien herunterladen</button>
+    {{if .Restore}}<button type="submit" class="btn small-btn" formaction="{{.Self}}/zurueckschreiben" title="Nach C:\WinFleet-Wiederherstellung auf {{.PC.Hostname}}">{{template "icon" "restart"}}Alle auf den Host zurückschreiben</button>{{end}}
+  </form>
+  {{end}}
+  {{if .NeedsNote}}<p class="note">Zurückschreiben geht erst mit dem Vermerk am PC, siehe <a href="/pcs/{{.PC.ID}}/alter-pc">Alter PC</a>.</p>{{end}}
+</section>
+
+<section class="card" aria-labelledby="dateien">
+  <div class="cardhead"><h2 id="dateien">Dateien</h2><p class="hint">{{.Files}} im Stand, zusammen {{size .Size}}.{{if .Missing}} {{.Missing}} {{if eq .Missing 1}}fehlt{{else}}fehlen{{end}}.{{end}}</p></div>
+  <form method="post" action="{{.Base}}/herunterladen">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <div class="scroll"><table class="tbl">
+    <thead><tr><th>Datei</th><th>Ordner auf dem Host</th><th class="right">Größe</th><th>geändert</th><th></th></tr></thead>
+    {{range .Groups}}
+    <tbody>
+      <tr class="vmgroup"><th colspan="5" scope="rowgroup"><span class="vmgroupname">{{.Title}}</span>{{if .Files}} <span class="small muted">{{.Files}} {{if eq .Files 1}}Datei{{else}}Dateien{{end}}, {{size .Size}}</span>{{end}}{{if .Hint}}<div class="small muted">{{.Hint}}</div>{{end}}</th></tr>
+      {{range .Rows}}
+      <tr>
+        <td class="fname">{{.Name}}{{if .Note}}<div class="small muted">{{.Note}}</div>{{end}}</td>
+        <td class="wrap small">{{if .DirHref}}<a href="{{.DirHref}}">{{.Dir}}</a>{{else}}{{.Dir}}{{end}}</td>
+        {{if .Missing}}<td colspan="3"><span class="badge t-err">fehlt im Stand</span></td>{{else}}
+        <td class="right nowrap">{{size .Size}}</td>
+        <td class="nowrap">{{if not .Modified.IsZero}}{{localTime .Modified}}{{end}}</td>
+        <td><div class="rowbtns">
+          {{if and $p.Indexed .Versions}}<a href="{{.Versions}}" class="btn small-btn">Fassungen</a>{{end}}
+          <button type="submit" class="iconbtn" name="nur" value="{{.Path}}" title="Herunterladen" aria-label="{{.Name}} herunterladen">{{template "icon" "download"}}</button>
+          {{if $p.Restore}}<button type="submit" class="iconbtn" name="nur" value="{{.Path}}" formaction="{{$p.Base}}/zurueckschreiben" title="Auf den Host zurückschreiben, nach WinFleet-Wiederherstellung" aria-label="{{.Name}} zurückschreiben">{{template "icon" "restart"}}</button>{{end}}
+        </div></td>{{end}}
+      </tr>
+      {{end}}
+    </tbody>
+    {{end}}
+  </table></div>
+  </form>
+</section>
+
+{{if .Points}}
+<section class="card" aria-labelledby="staende">
+  <div class="cardhead"><h2 id="staende">Stände dieser VM</h2><p class="hint">Das Datum öffnet dieselbe VM in diesem Stand.</p></div>
+  <div class="scroll"><table class="tbl">
+    <thead><tr><th>Stand</th><th>beim Lauf</th><th>Zustand</th><th class="num">Dateien</th><th class="num">Größe</th></tr></thead>
+    <tbody>
+      {{range .Points}}
+      <tr>
+        <td class="nowrap">{{if .Current}}<span class="strong" aria-current="page">{{localTime .At}}</span> <span class="small muted">gezeigt</span>{{else}}<a href="{{.Href}}" class="strong">{{localTime .At}}</a>{{end}}</td>
+        <td>{{vmState .State}}</td>
+        <td><span class="badge {{.Tone}}">{{.Text}}</span>{{with .Why}}<div class="small muted">{{.}}</div>{{end}}</td>
+        <td class="num">{{.Files}}</td>
+        <td class="num">{{size .Bytes}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table></div>
+</section>
+{{end}}
+
+<section class="card pad" aria-labelledby="start">
+  <h2 id="start">Als lauffähige VM wiederherstellen</h2>
+  <p class="muted small">Auf dem Hyper-V-Host, der die VM bekommen soll, <span class="mono">winfleet-restore.exe</span> als Administrator starten, mit dem Repository oder einer Kopie davon. Der Wiederherstellungscode wird abgefragt. Die Dateien allein reichen oft nicht: {{if .Recovery}}Diese VM lief beim Sichern, und das Werkzeug setzt sie auf ihren sauberen Stand zurück.{{else}}Das Werkzeug legt sie passend ab und importiert die VM.{{end}}</p>
+  <pre class="cmd">winfleet-restore vm -repo &lt;Ordner des Repositorys&gt; -to &lt;Zielordner&gt; {{.Snapshot}} {{.VM.ID}}</pre>
+  {{with .Guardian}}<p class="small">Das vTPM braucht die Guardian-Zertifikate von {{.Host}}: {{range $i, $c := .Certificates}}{{if $i}}, {{end}}{{$c.Subject}}{{end}}. Sie liegen im Stand und lassen sich nur mit dem Wiederherstellungscode öffnen.</p>{{else}}{{if .VM.TPM}}<p class="alert">Diese VM hat ein vTPM, aber die Guardian-Zertifikate des Hosts fehlen in diesem Stand. Auf einem anderen Host startet sie so nicht.</p>{{end}}{{end}}
+</section>
+
+<section class="card pad" aria-labelledby="maschine">
+  <h2 id="maschine">Maschine</h2>
+  <dl class="kv">
+    <dt>Beim Lauf</dt><dd>{{vmState .VM.State}}, {{localTime .Taken}} auf {{.Host.Name}}</dd>
+    <dt>ID</dt><dd class="mono">{{.VM.ID}}</dd>
+    <dt>Art</dt><dd>Generation {{.VM.Generation}}, Konfigurationsversion {{.VM.Version}}</dd>
+    <dt>Prozessoren</dt><dd>{{.VM.Processors}}{{if .VM.NestedVirt}}, verschachtelte Virtualisierung{{end}}</dd>
+    <dt>Arbeitsspeicher</dt><dd>{{.VM.Memory.Text}}</dd>
+    {{if eq .VM.Generation 2}}<dt>Sicherheit</dt><dd>Secure Boot {{if .VM.SecureBoot}}an{{if .VM.SecureBootTemplate}} ({{.VM.SecureBootTemplate}}){{end}}{{else}}aus{{end}}, vTPM {{if .VM.TPM}}an{{else}}aus{{end}}{{if .VM.Shielded}}, abgeschirmt{{end}}</dd>{{end}}
+    {{range .VM.Disks}}<dt>{{.Controller}} {{.Number}}:{{.Location}}</dt><dd>{{if .PassThrough}}<span class="badge t-warn">durchgereichte Platte, nicht im Stand</span> {{.Path}}{{else}}<span class="mono">{{.Path}}</span>{{range $i, $c := .Chain}}{{if not $i}}{{if $c.Size}} <span class="small muted">{{size $c.Size}}</span>{{end}}{{end}}{{end}}{{if gt (len .Chain) 1}} <span class="small muted">Kette aus {{len .Chain}} Dateien</span>{{end}}{{end}}</dd>{{end}}
+    {{range .VM.DVDs}}{{if .Path}}<dt>DVD {{.Number}}:{{.Location}}</dt><dd class="mono">{{.Path}}</dd>{{end}}{{end}}
+    {{range .VM.Adapters}}<dt>Netz</dt><dd>{{.Name}}: {{if .Switch}}Switch „{{.Switch}}“{{else}}nicht verbunden{{end}}{{if .MAC}}, MAC <span class="mono">{{.MAC}}</span>{{if .DynamicMAC}} (dynamisch){{end}}{{end}}{{if .VLAN}}, VLAN {{.VLAN}}{{end}}</dd>{{end}}
+    {{if .VM.Checkpoints}}<dt>Prüfpunkte</dt><dd>{{range $i, $c := .VM.Checkpoints}}{{if $i}}, {{end}}{{$c.Name}}{{end}}</dd>{{end}}
+    {{if .VM.Devices}}<dt>Durchgereicht</dt><dd><span class="badge t-warn">kommt nicht mit</span> {{range $i, $d := .VM.Devices}}{{if $i}}, {{end}}<span class="mono">{{$d}}</span>{{end}}</dd>{{end}}
+    <dt>Start und Stopp</dt><dd>{{.VM.StartAction}}{{if .VM.StartDelay}} nach {{.VM.StartDelay}} s{{end}}, {{.VM.StopAction}}</dd>
+    {{if .VM.Notes}}<dt>Notizen</dt><dd>{{.VM.Notes}}</dd>{{end}}
+  </dl>
+</section>
+</div>
+{{end}}
+{{end}}

@@ -1,0 +1,32 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+{{$p := .}}
+<section class="card" aria-labelledby="fn">
+  <div class="cardhead">
+    <div class="row"><h1 id="fn">Fassungen von {{.Name}}</h1><a href="{{.Back}}" class="btn small-btn">Zurück zum Ordner</a></div>
+    <p class="hint"><span class="mono">{{.Path}}</span>, {{if .Foreign}}{{.Foreign}}, der alte PC von {{.PC.Hostname}}{{else}}{{.PC.Hostname}}{{end}}. Gezeigt sind nur Fassungen mit verschiedenem Inhalt, neueste zuerst.</p>
+    {{if .NeedsNote}}<p class="note">Zurückschreiben geht erst mit dem Vermerk am PC, siehe <a href="/pcs/{{.PC.ID}}/alter-pc">Alter PC</a>.</p>{{end}}
+  </div>
+  <div class="scroll"><table class="tbl">
+    <thead><tr><th>Geändert</th><th class="right">Größe</th><th>Gesichert</th><th></th></tr></thead>
+    <tbody>{{range .Rows}}
+      <tr>
+        <td class="nowrap strong">{{if .Modified.IsZero}}unbekannt{{else}}{{localTime .Modified}}{{end}}</td>
+        <td class="right nowrap">{{size .Size}}</td>
+        <td>{{if .First.Equal .Last}}{{localTime .Last}}{{else}}{{localTime .First}} bis {{localTime .Last}}{{end}}{{if .Current}} <span class="badge t-ok">im neuesten Stand</span>{{end}}</td>
+        <td><div class="rowbtns">
+          <a href="{{.Folder}}" class="btn small-btn">Ordner</a>
+          <form method="post" action="{{.Post}}/herunterladen" class="rowbtns">
+            <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="nur" value="{{$p.Path}}">
+            <button type="submit" class="btn small-btn">Herunterladen</button>
+            {{if $p.Restore}}<button type="submit" class="btn small-btn" formaction="{{.Post}}/zurueckschreiben">Zurückschreiben</button>{{end}}
+            {{if $p.Allowed}}<button type="submit" class="btn small-btn" formaction="{{.Post}}/zurueckschreiben" name="ziel" value="original">An den alten Ort …</button>{{end}}
+          </form>
+        </div></td>
+      </tr>
+    {{end}}</tbody>
+  </table></div>
+</section>
+{{end}}
+{{end}}

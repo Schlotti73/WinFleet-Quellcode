@@ -1,0 +1,42 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+{{$p := .}}
+<section class="card pad" aria-labelledby="ss">
+  <div class="row">
+    <h1 id="ss">Stände von {{.PC.Hostname}}</h1>
+    <a href="/pcs/{{.PC.ID}}#sicherung" class="btn small-btn">Zurück</a>
+  </div>
+  {{if .Snaps}}
+  <div class="scroll">
+    <table class="tbl">
+      <thead><tr><th>Stand vom</th><th class="right">Dateien</th><th class="right">Daten</th><th></th></tr></thead>
+      <tbody>
+        {{range .Snaps}}
+        <tr>
+          <td><a href="/pcs/{{$p.PC.ID}}/stand/{{.ID}}">{{localTime .Created}}</a>{{if index $p.Kept (print .ID)}} <span class="badge t-run">dauerhaft</span>{{end}}</td>
+          <td class="right">{{.Files}}</td>
+          <td class="right">{{size .Size}}</td>
+          <td class="right">
+            <a href="/pcs/{{$p.PC.ID}}/stand/{{.ID}}" class="btn small-btn">Durchsuchen</a>
+            {{if and .CanKeep (not (index $p.Kept (print .ID)))}}
+            <form method="post" action="/pcs/{{$p.PC.ID}}/sicherung/behalten" class="inline">
+              <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="stand" value="{{.ID}}">
+              <button type="submit" class="btn small-btn">Dauerhaft behalten</button>
+            </form>
+            {{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="muted small">Im Repository liegt kein Stand dieses PCs.</p>
+  {{end}}
+  {{if .Deleted}}
+  <p class="muted small">Dazu {{len .Deleted}} Stände in der Karenz; zurückholen lassen sie sich auf der Seite <a href="/speicher">Speicher</a>.</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}

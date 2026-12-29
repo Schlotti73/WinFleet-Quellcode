@@ -1,0 +1,88 @@
+{{define "head"}}<script src="/static/explorer.js" defer></script>{{end}}
+{{define "tree"}}<ul>{{range .}}<li data-path="{{.Path}}"><div class="node">{{if .HasKids}}<a href="{{.Href}}" class="twist" data-more="{{.More}}" aria-expanded="{{if .Open}}true{{else}}false{{end}}" aria-label="Unterordner von {{.Name}}"></a>{{else}}<span class="notwist"></span>{{end}}<a href="{{.Href}}"{{if not .Page}} data-nav{{end}}{{if .Current}} aria-current="true"{{end}}>{{.Name}}</a></div>{{if .Open}}{{template "tree" .Kids}}{{end}}</li>{{end}}</ul>{{end}}
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+{{$p := .}}
+<div id="explorer" class="stack" data-base="{{.Base}}">
+<section class="card pad" id="kopf" aria-labelledby="sn">
+  <div class="row">
+    <h1 id="sn">Stand vom {{localTime .Snap.Created}}</h1>
+    {{if .Foreign}}<a href="/pcs/{{.PC.ID}}/alter-pc" class="btn small-btn">Zurück zu den alten Ständen</a>{{else}}<a href="/pcs/{{.PC.ID}}#sicherung" class="btn small-btn">Zurück zu {{.PC.Hostname}}</a>{{end}}
+  </div>
+  <p class="muted small">{{if .Foreign}}{{.Foreign}}, der alte PC von {{.PC.Hostname}}{{else}}{{.PC.Hostname}}{{end}}: {{.Snap.Files}} Dateien, {{size .Snap.Size}}.{{if .HasVMs}} <a href="{{.Base}}/vms">Virtuelle Maschinen</a> stehen mit Namen und allen Dateien auf einer eigenen Seite.{{end}}</p>
+  <div class="datebar">
+    {{if .Older}}<a href="{{.Older}}" class="btn small-btn" data-nav>‹ älter</a>{{else}}<span class="small muted">ältester Stand</span>{{end}}
+    <form method="get" action="/pcs/{{.PC.ID}}/stand" class="inline-form">
+      <input type="hidden" name="von" value="{{.Snap.ID}}"><input type="hidden" name="pfad" value="{{or .Wanted .Path}}">
+      <label for="datum">Datum</label>
+      <input type="date" id="datum" name="datum" value="{{.Day}}" min="{{.Min}}" max="{{.Max}}" required>
+      <button type="submit" class="btn small-btn">Öffnen</button>
+    </form>
+    {{if .Newer}}<a href="{{.Newer}}" class="btn small-btn" data-nav>neuer ›</a>{{else}}<span class="small muted">neuester Stand</span>{{end}}
+    <form method="get" action="{{.Base}}/suche" class="inline-form searchform" role="search">
+      <input type="hidden" name="pfad" value="{{.Path}}">
+      <label for="q">Suche in allen Ständen</label>
+      <input type="search" id="q" name="q" maxlength="200" placeholder="Name oder *.docx" required>
+      <button type="submit" class="btn small-btn">Suchen</button>
+    </form>
+  </div>
+  {{if .Asked}}<p class="note">Am {{.Asked}} gab es keinen Stand. Gezeigt ist der {{if eq .Day .Min}}nächstliegende{{else}}letzte davor{{end}}.</p>{{end}}
+  {{if .NeedsNote}}<p class="note">Zurückschreiben geht erst mit dem Vermerk am PC, siehe <a href="/pcs/{{.PC.ID}}/alter-pc">Alter PC</a>.</p>{{end}}
+  {{if .Slow}}<p class="note">Dieser Stand ist noch nicht im Index der Dateinamen{{if .Waiting}}, {{.Waiting}} {{if eq .Waiting 1}}Stand wartet{{else}}Stände warten{{end}} auf das Einlesen{{end}}. Bis dahin liest der Server ihn bei jedem Klick ganz, das dauert, und die Fassungen fehlen.</p>{{end}}
+</section>
+<div class="explorer">
+  <details class="card treebox" id="baum" open>
+    <summary>Ordner</summary>
+    <div class="treewrap"><div class="tree">{{template "tree" .Tree}}</div></div>
+  </details>
+  <section class="card" id="ordner" aria-labelledby="on">
+    <div class="pathbar">
+      <h2 id="on" tabindex="-1"><a href="{{.Base}}" data-nav>Volumes</a>{{range .Crumbs}} \ <a href="{{.Href}}" data-nav>{{.Name}}</a>{{end}}</h2>
+    </div>
+    {{if .Wanted}}<p class="note">{{.Wanted}} gibt es in diesem Stand nicht. Gezeigt ist der nächste Ordner darüber.</p>{{end}}
+    {{if .Entries}}
+    <form method="post" action="{{.Base}}/herunterladen">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <div class="pickbar">
+        <span class="small muted" data-picked role="status">Markierte:</span>
+        <button type="submit" class="btn small-btn" data-pick>{{template "icon" "download"}}Herunterladen</button>
+        {{if .Restore}}<button type="submit" class="btn small-btn" data-pick formaction="{{.Base}}/zurueckschreiben">{{template "icon" "restart"}}Zurückschreiben</button>{{end}}
+        {{if .Allowed}}<button type="submit" class="btn small-btn" data-pick formaction="{{.Base}}/zurueckschreiben" name="ziel" value="original">An den alten Ort …</button>{{end}}
+      </div>
+      <div class="scroll">
+      <table class="tbl files">
+        <thead><tr><th class="pick"><input type="checkbox" data-select-all aria-label="Alle markieren" hidden></th><th>Name</th><th class="right">Größe</th><th>geändert</th><th>Fassungen</th><th></th></tr></thead>
+        <tbody>
+          {{if .Crumbs}}<tr><td class="pick"></td><td colspan="5"><a href="{{.Up}}" data-nav aria-label="Ordner darüber">..</a></td></tr>{{end}}
+          {{range .Entries}}
+          <tr>
+            <td class="pick">{{if .Download}}<input type="checkbox" name="pfad" value="{{.Path}}" aria-label="{{.Name}} markieren">{{end}}</td>
+            <td class="fname">{{if .Href}}<a href="{{.Href}}"{{if not .Page}} data-nav{{end}} class="strong">{{.Name}}</a>{{else}}{{.Name}}{{end}}
+              {{if eq (print .Kind) "symlink" "junction"}} <span class="small muted">→ {{.Target}}</span>{{end}}
+              {{if eq (print .Kind) "hardlink"}} <span class="small muted">Hardlink</span>{{end}}</td>
+            <td class="right nowrap">{{if eq (print .Kind) "file" "hardlink"}}{{size .Size}}{{end}}</td>
+            <td class="nowrap">{{if not .Modified.IsZero}}{{localTime .Modified}}{{end}}</td>
+            <td class="nowrap">{{if .Versions}}<a href="{{.Versions}}" title="Alle Fassungen dieser Datei">{{.Entry.Versions}} Fass.</a>{{end}}</td>
+            <td><div class="rowbtns">
+              {{if .Download}}
+              <button type="submit" class="iconbtn" name="nur" value="{{.Path}}" title="{{if .Href}}Als ZIP herunterladen{{else}}Herunterladen{{end}}" aria-label="{{.Name}} herunterladen">{{template "icon" "download"}}</button>
+              {{if $p.Restore}}<button type="submit" class="iconbtn" name="nur" value="{{.Path}}" formaction="{{$p.Base}}/zurueckschreiben" title="Auf den PC zurückschreiben, nach WinFleet-Wiederherstellung" aria-label="{{.Name}} zurückschreiben">{{template "icon" "restart"}}</button>{{end}}
+              {{end}}
+              {{if and (ne (print .Kind) "volume") (not $p.Foreign)}}<a href="/pcs/{{$p.PC.ID}}/sicherung/pfad-entfernen?pfad={{.Path}}" class="iconbtn danger" title="Aus allen Ständen dieses PCs entfernen …" aria-label="{{.Name}} aus allen Ständen entfernen">{{template "icon" "trash"}}</a>{{end}}
+            </div></td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+      </div>
+    </form>
+    {{if .More}}<p class="pad muted small">Weitere {{.More}} Einträge nicht gezeigt; als ZIP sind sie dabei.</p>{{end}}
+    {{else}}
+    <p class="pad muted">Dieser Ordner ist leer.{{if .Crumbs}} <a href="{{.Up}}" data-nav>Ordner darüber</a>{{end}}</p>
+    {{end}}
+  </section>
+</div>
+</div>
+{{end}}
+{{end}}

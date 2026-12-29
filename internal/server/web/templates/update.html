@@ -1,0 +1,226 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+<div class="pagehead row" id="upd-kopf" data-live>
+  <div>
+    <h1>WinFleet-Updates</h1>
+    {{with .Server}}<p class="muted">Installiert: WinFleet <span class="mono">{{.Running}}</span> · Kanal „{{.Config.Channel}}“{{if not .Config.Enabled}} · automatische Suche aus{{end}}</p>{{end}}
+  </div>
+  {{with .Server}}<div class="actions">
+    <form method="post" action="/update/suchen" class="inline-form">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <button type="submit" class="btn"{{if .Busy}} disabled{{end}}>{{if .Busy}}Suche läuft …{{else}}Jetzt suchen{{end}}</button>
+    </form>
+  </div>{{end}}
+</div>
+
+{{/* Der nächste Schritt; die Reihenfolge ist Server, freigeben, verteilen. */}}
+<div class="stack" id="upd-schritt" data-live>
+{{$avail := and .Server .Server.Status.Available}}
+{{with .Agents}}
+{{if $avail}}<p class="note"><strong>Nächster Schritt:</strong> den Server auf {{$avail.Version}} bringen, danach die Agents.</p>
+{{else if .ToApprove}}<p class="note"><strong>Nächster Schritt:</strong> Agent {{.ToApprove}} ist importiert, aber noch nicht freigegeben. <a href="#releases">Ansehen und freigeben</a></p>
+{{else if .Behind}}<p class="note">{{if .Distributing}}<strong>Eine Verteilung läuft.</strong> {{else}}<strong>Nächster Schritt:</strong> {{end}}{{if eq .Behind 1}}1 PC hat{{else}}{{.Behind}} PCs haben{{end}} einen älteren Agent als {{.Approved}}. <a href="{{if .Distributing}}#verteilungen{{else}}#verteilen{{end}}">{{if .Distributing}}Stand ansehen{{else}}Verteilen{{end}}</a></p>{{end}}
+{{end}}
+</div>
+
+{{with .Server}}
+<div class="stack" id="upd-stand" data-live>
+{{with .Status.Warning}}<p class="alert" role="alert">{{.}}</p>{{end}}
+
+<section class="card" aria-labelledby="avail">
+  <div class="cardhead"><h2 id="avail">Server</h2></div>
+  <div class="pad">
+    {{if .Status.Available}}
+    <p><strong>WinFleet {{.Status.Available.Version}} ist verfügbar</strong>, heruntergeladen und geprüft (Signatur und Prüfsummen).</p>
+    <p class="muted small">Inhalt: {{.Contents}} · Paket <span class="mono">{{.Status.Available.File}}</span>, SHA-256 <span class="mono">{{.Status.Available.SHA256}}</span></p>
+    {{if .Notes}}<ul>{{range .Notes}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    <form method="post" action="/update/installieren" class="form">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <p>{{if .SelfSwap}}Der Server tauscht sich danach selbst: Er sichert vorher Datenbank und Programm, startet neu und springt von allein zurück, wenn der neue Server nicht binnen 2 Minuten antwortet.{{else}}Agent und Setup werden importiert. Das Server-Programm unter Linux oder in Docker bitte von Hand tauschen.{{end}}
+      Eine neue Agent-Version wird nur importiert; freigeben und verteilen Sie danach weiter unten.</p>
+      <button type="submit" class="btn primary">Jetzt installieren</button>
+    </form>
+    {{else}}
+    <p>WinFleet <span class="mono">{{.Running}}</span> ist installiert. Kein neueres Paket. {{if .Status.CheckedAt.IsZero}}Noch nie gesucht.{{else}}Zuletzt gesucht {{ago .Status.CheckedAt}}.{{end}}</p>
+    {{end}}
+    {{with .Status.Error}}<p class="alert">Letzte Suche: {{.}}</p>{{end}}
+    {{with .Swap}}{{if ne .Phase "laeuft"}}<p class="muted small">Letzter Tausch: {{.From}} → {{.To}}, {{if eq .Phase "fertig"}}gelungen{{else if eq .Phase "zurueck"}}gescheitert und zurückgesprungen ({{.Reason}}){{else}}gescheitert ({{.Reason}}){{end}}, {{ago .Finished}}.</p>{{else}}<p class="note">Ein Tausch läuft gerade ({{.From}} → {{.To}}).</p>{{end}}{{end}}
+  </div>
+</section>
+</div>
+{{/* Außerhalb des Abschnitts: Die Ausgabe gibt es nur in dieser Antwort. */}}
+{{with .Output}}<section class="card pad" aria-labelledby="ausgabe"><h2 id="ausgabe">Ausgabe der Installation</h2><pre class="mono small">{{.}}</pre></section>{{end}}
+{{end}}
+
+{{with .Agents}}
+<section class="card" aria-labelledby="rel" id="releases" data-live>
+  <div class="cardhead"><h2 id="rel">Agents</h2><p class="hint">Mit dem Offline-Schlüssel signierte Versionen. Jeder PC prüft die Signatur selbst; der Server ist nur der Bote.{{if .Approved}} Freigegeben ist <span class="mono">{{.Approved}}</span>.{{end}}</p></div>
+  {{if .Releases}}
+  <div class="scroll">
+    <table class="tbl grouped">
+      <thead><tr><th>Version</th><th>Laufzeitpaket</th><th>Wechsel ab</th><th>PCs auf dieser Version</th><th>Importiert</th><th>Freigabe</th><th></th></tr></thead>
+        {{range .Releases}}{{template "releaseRow" (releaseArgs $csrf . false)}}{{end}}
+    </table>
+  </div>
+  {{if .Older}}
+  <details id="rel-aeltere" class="fold">
+    <summary>Ältere Versionen ({{len .Older}})</summary>
+    <div class="scroll">
+      <table class="tbl grouped">
+        <thead><tr><th>Version</th><th>Laufzeitpaket</th><th>Wechsel ab</th><th>PCs auf dieser Version</th><th>Importiert</th><th>Freigabe</th><th></th></tr></thead>
+        {{range .Older}}{{template "releaseRow" (releaseArgs $csrf . true)}}{{end}}
+      </table>
+    </div>
+  </details>
+  {{end}}
+  <p class="pad muted small">Freigeben ändert nichts auf den PCs. Es legt nur fest, ab wann ein Agent als veraltet gilt. Verteilt wird unten. Offen stehen die neuesten Versionen und die freigegebene. Ältere löscht der Server täglich und nach jedem Import, sobald sie niemand mehr braucht; gelöschte stehen nur im Audit-Log.</p>
+  {{else}}
+  <p class="pad muted">Noch keine Agent-Version importiert. Der Einrichtungsassistent übernimmt den Agent aus dem Paket, und jedes Server-Update bringt den passenden mit. Von Hand in einer Konsole als Administrator: <span class="mono">winfleet-server release import -data &lt;Datenordner&gt; &lt;Ordner des entpackten Pakets&gt;</span>.</p>
+  {{end}}
+</section>
+
+<div id="verteilen" data-live>
+{{if .Releases}}
+<section class="card" aria-labelledby="dist">
+  <div class="cardhead"><h2 id="dist">An PCs verteilen</h2></div>
+  <form method="post" action="/agent-versionen/verteilen" class="pad">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <p>Gestaffelt ausrollen: erst einzelne PCs, und erst wenn sie die neue Version gemeldet haben, den Rest. Markiert sind alle PCs mit einem älteren Agent als der gewählten Version, auch ausgeschaltete; nehmen Sie für die erste Stufe die übrigen heraus. Eine fehlerhafte Version setzt jeder PC nach 5 Minuten ohne Serverkontakt selbst zurück.</p>
+    <div class="inline-form">
+      <label for="version">Version</label>
+      <select id="version" name="version" data-mark-older>
+        {{range .Choices}}<option value="{{.Version}}">{{.Version}}{{if .Approved}} (freigegeben){{end}}</option>{{end}}
+      </select>
+      <button type="submit" class="btn primary">Markierte PCs prüfen …</button>
+    </div>
+    <div class="scroll">
+      <table class="tbl">
+        <thead><tr><th><input type="checkbox" data-select-all hidden title="Alle angezeigten PCs markieren" aria-label="Alle angezeigten PCs markieren"><span class="sr">Auswahl</span></th><th>PC</th><th>Gruppe</th><th>Agent</th><th>Laufzeitpaket</th><th>Zustand</th></tr></thead>
+        <tbody>
+          {{range .PCs}}
+          <tr id="relrow-{{.ID}}" data-live>
+            <td><input type="checkbox" name="id" value="{{.ID}}"{{if .Older}} checked{{end}} data-version="{{.Version}}" aria-label="{{.Hostname}} auswählen"></td>
+            <td><a href="/pcs/{{.ID}}" class="strong">{{.Hostname}}</a></td>
+            <td>{{if .Group}}{{.Group}}{{else}}<span class="muted">–</span>{{end}}</td>
+            <td class="mono">{{.Version}}{{if .Outdated}} <span class="badge t-warn">veraltet</span>{{end}}</td>
+            <td class="mono">{{if .Runtime}}{{.Runtime}}{{else}}<span class="muted">–</span>{{end}}</td>
+            <td>{{if .Offline}}<span class="badge t-off">offline</span>{{else}}<span class="badge t-ok">online</span>{{end}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </form>
+</section>
+{{end}}
+</div>
+
+<div id="verteilungen" data-live>
+  {{if .Batches}}
+  <section class="card" aria-labelledby="batches">
+    <div class="cardhead row"><h2 id="batches">Verteilungen</h2><span class="muted small">laufende, gerade beendete und solche mit Fehlern</span></div>
+    {{template "batches" (batchArgs .Batches $.CSRF "/update")}}
+  </section>
+  {{end}}
+</div>
+
+<section class="card" aria-labelledby="jobs" id="updates" data-live>
+  <div class="cardhead"><h2 id="jobs">Letzte Agent-Updates</h2></div>
+  {{if .Jobs}}
+  <div class="scroll">
+    <table class="tbl">
+      <thead><tr><th>PC</th><th>Ziel</th><th>Zustand</th><th>Ergebnis</th><th>Angelegt</th></tr></thead>
+      <tbody>
+        {{range .Jobs}}
+        <tr>
+          <td><a href="/pcs/{{.AgentID}}" class="strong">{{if .Hostname}}{{.Hostname}}{{else}}{{.AgentID}}{{end}}</a></td>
+          <td class="mono">{{.Version}}</td>
+          <td><span class="badge {{jobTone .Status}}">{{jobState .Status}}</span></td>
+          <td>
+            {{if .Data.To}}<span class="mono">{{.Data.From}} → {{.Data.To}}</span>{{if .Data.RuntimeTo}}<span class="muted small">, Laufzeitpaket {{.Data.RuntimeFrom}} → {{.Data.RuntimeTo}}</span>{{end}}{{end}}
+            {{if .Error}}<div>{{with updateError .Error}}{{.}} {{end}}<span class="mono muted">{{.Error}}</span></div>{{end}}
+            {{if .Detail}}<div class="muted small">{{.Detail}}</div>{{end}}
+          </td>
+          <td class="nowrap">{{localTime .Command.IssuedAt}} <span class="muted small">{{.CreatedBy}}</span></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="pad muted">Noch keine Updates verteilt.</p>
+  {{end}}
+</section>
+
+{{end}}
+
+<section class="card" aria-labelledby="mehr">
+  <div class="cardhead"><h2 id="mehr">Weitere Einzelheiten</h2></div>
+  <div id="laufzeitpakete" data-live>
+  {{if .Agents.Runtimes}}<details id="upd-laufzeit" class="fold">
+    <summary>Laufzeitpakete ({{len .Agents.Runtimes}})</summary>
+    <div class="scroll">
+    <table class="tbl">
+      <thead><tr><th>Version</th><th>PowerShell</th><th>Winget-Modul</th><th>Größe</th><th>Importiert</th></tr></thead>
+      <tbody>
+        {{range .Agents.Runtimes}}
+        <tr>
+          <td class="mono strong">{{.Version}}</td>
+          <td class="mono">{{if .PwshVersion}}{{.PwshVersion}}{{else}}–{{end}}</td>
+          <td class="mono">{{if .ModuleVersion}}{{.ModuleVersion}}{{else}}–{{end}}</td>
+          <td class="nowrap">{{mb .Size}}</td>
+          <td class="nowrap">{{localTime .ImportedAt}} <span class="muted small">{{.ImportedBy}}</span></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    </div>
+  </details>{{end}}
+  </div>
+  {{with .Server}}<details id="upd-quelle" class="fold">
+    <summary>Suche und Quelle</summary>
+    <div class="pad">
+    <form method="post" action="/einstellungen/update" class="form">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <label class="switch"><input type="checkbox" role="switch" name="enabled" value="1"{{if .Config.Enabled}} checked{{end}}> Täglich nach Updates suchen und neue Pakete herunterladen (installiert wird nur per Klick)</label>
+      <label for="channel">Kanal</label>
+      <select id="channel" name="channel">
+        <option value="stabil"{{if eq .Config.Channel "stabil"}} selected{{end}}>stabil – für alle Anwender</option>
+        <option value="vorschau"{{if eq .Config.Channel "vorschau"}} selected{{end}}>vorschau – Vorabversionen für einen Pilot</option>
+      </select>
+      <label for="source">Quelle: https-Adresse oder Ordner bzw. Freigabe (\\server\freigabe) für Server ohne Internet</label>
+      <input id="source" name="source" type="text" maxlength="300" value="{{.Config.Source}}" class="mono">
+      <p class="muted small">Die Abfrage ist ein einfacher Download ohne Kennung dieses Servers, ohne Zahl der PCs und ohne Version. Ein Proxy kommt aus der Umgebungsvariablen HTTPS_PROXY des Dienstes.</p>
+      <button type="submit" class="btn">Speichern</button>
+    </form>
+    </div>
+  </details>{{end}}
+</section>
+{{end}}
+{{end}}
+{{/* Eine Version der Tabelle; erwartet releaseArgs. Der Grund steht nur bei
+     den älteren. */}}
+{{define "releaseRow"}}{{with .Row}}
+      <tbody>
+        <tr>
+          <td class="mono strong">{{.Version}}{{if not .Verified}} <span class="badge t-err">ohne Prüfung importiert</span>{{end}}{{if .ServerSigned}} <span class="badge t-warn" title="Der Release-Schlüssel war dafür auf diesem Server. Siehe Audit-Log release.sign_on_server.">am Server signiert</span>{{end}}</td>
+          <td class="mono">{{.Runtime.Version}}</td>
+          <td class="mono">{{.MinVersion}}</td>
+          <td>{{.OnVersion}}</td>
+          <td class="nowrap">{{localTime .ImportedAt}} <span class="muted small">{{.ImportedBy}}</span></td>
+          <td>{{if .Approved}}<span class="badge t-ok">freigegeben</span> <span class="muted small">{{localTime .ApprovedAt}} {{.ApprovedBy}}</span>{{else}}<span class="muted">–</span>{{end}}</td>
+          <td class="right">
+            {{if .Verified}}
+            <form method="post" action="/agent-versionen/{{.Version}}/freigabe" class="inline">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              {{if .Approved}}<input type="hidden" name="an" value="0"><button type="submit" class="btn small-btn">{{template "icon" "cancel"}}Freigabe zurückziehen</button>
+              {{else}}<input type="hidden" name="an" value="1"><button type="submit" class="btn small-btn">{{template "icon" "check"}}Freigeben</button>{{end}}
+            </form>
+            {{end}}
+          </td>
+        </tr>
+        {{if $.Older}}<tr><td></td><td colspan="6" class="muted small">Grund: {{.Reason}}</td></tr>{{end}}
+        {{if .Notes}}<tr><td></td><td colspan="6" class="muted small">{{.Notes}}</td></tr>{{end}}
+      </tbody>
+{{end}}{{end}}

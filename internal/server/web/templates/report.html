@@ -1,0 +1,10 @@
+{{define "head"}}<link rel="stylesheet" href="/static/report.css">{{end}}
+{{define "content"}}
+{{with .Data}}
+<div class="row">
+  <div class="crumbs muted small"><a href="/laeufe">Läufe und Berichte</a> › <a href="/pcs/{{.Run.AgentID}}">{{.Run.Hostname}}</a></div>
+  <a href="/laeufe/{{.Run.ID}}/bericht.html" class="btn primary" download>Als HTML herunterladen</a>
+</div>
+{{template "report" .}}
+{{end}}
+{{end}}

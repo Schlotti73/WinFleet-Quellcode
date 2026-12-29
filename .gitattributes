@@ -1,0 +1,13 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# Lizenztexte überall gleich, sie sind in die Programme eingebettet
+LICENSE.txt text eol=lf
+/internal/about/*.txt text eol=lf
+
+# Nicht im öffentlichen Quellcode (git archive, .docs/Herausgeber.md Abschnitt 2)
+/.docs/* export-ignore
+/.docs/logo -export-ignore
+/.claude export-ignore
+/CLAUDE.md export-ignore
+/vmtest/H4-*.md export-ignore

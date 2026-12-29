@@ -1,0 +1,31 @@
+{{define "content"}}
+{{with .Data}}
+<div class="pagehead">
+  <h1>Läufe und Berichte</h1>
+  <p class="muted">{{if .PCKey}}Läufe von {{.PC}} · <a href="/laeufe">alle PCs</a>{{else}}Die letzten {{len .Rows}} Läufe aller PCs{{end}}. Läufe werden nach 90 Tagen gelöscht.</p>
+</div>
+<section class="card" id="laeufe" data-live>
+  {{if .Rows}}
+  <div class="scroll">
+    <table class="tbl">
+      <thead><tr><th>Ende</th><th>PC</th><th>Ausgelöst</th><th>Ergebnis</th><th>Pakete</th><th></th></tr></thead>
+      <tbody>
+        {{range .Rows}}
+        <tr>
+          <td class="nowrap">{{localTime .FinishedAt}}</td>
+          <td><a href="/pcs/{{.AgentID}}" class="strong">{{.Hostname}}</a>{{if .Group}} <span class="muted small">{{.Group}}</span>{{end}}</td>
+          <td>{{.Trigger}}</td>
+          <td><span class="badge {{.Tone}}">{{.StatusText}}</span>{{if .Error}} <span class="mono muted">{{.Error}}</span>{{end}}</td>
+          <td class="small">{{.Summary}}</td>
+          <td class="right nowrap"><a href="/laeufe/{{.ID}}">Bericht</a></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="pad muted">Noch keine abgeschlossenen Läufe.</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}

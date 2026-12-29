@@ -1,0 +1,24 @@
+{{define "content"}}
+<div class="pagehead">
+  <h1>Zeitpläne</h1>
+  <p class="muted">Wartungsfenster, Neustart, Defender und Symbol je Bereich. Es gilt die spezifischste Einstellung: PC vor Gruppe vor global. Leere Felder erben. Die PCs übernehmen Änderungen bei der nächsten Verbindung und arbeiten danach auch ohne Server. Die Sicherung steht unter <a href="/einstellungen/sicherung">Sicherungsvorgaben</a>.</p>
+</div>
+<section class="card" id="bereiche" data-live>
+  <div class="scroll">
+    <table class="tbl">
+      <thead><tr><th>Bereich</th><th>PCs</th><th>Wartungsfenster</th><th>Teile</th><th>Verschieben</th><th>Neustart</th><th>Defender</th><th>Symbol</th><th></th></tr></thead>
+      <tbody>
+        {{range .Data}}
+        <tr>
+          <td class="strong"><a href="{{.Path}}">{{.Label}}</a></td>
+          <td>{{.Members}}</td>
+          {{range .Cells}}<td class="small">{{if .}}{{.}}{{else}}<span class="muted">erbt</span>{{end}}</td>{{else}}<td colspan="6" class="muted small">erbt alles</td>{{end}}
+          <td class="right"><a href="{{.Path}}" class="iconbtn" title="Bearbeiten" aria-label="{{.Label}} bearbeiten">{{template "icon" "edit"}}</a></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  <div class="cardfoot muted small">Einstellungen für einen einzelnen PC: auf seiner Seite oben „Einstellungen …“.</div>
+</section>
+{{end}}

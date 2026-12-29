@@ -1,0 +1,232 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+<div class="pagehead">
+  <div class="row"><h1>Speicher</h1>{{if .HasHealth}}<a href="/speicher/analyse" class="btn">Analyse</a>{{end}}</div>
+  <p class="muted">Repository der Datensicherung: ein Speicher für alle PCs, dedupliziert, mit zstd komprimiert und mit AES-256-GCM verschlüsselt. Ort und Verschlüsselung ändert nur die Kommandozeile am Server.</p>
+</div>
+
+<div class="stack" id="speicher-stand" data-live>
+{{if .Error}}
+<p class="alert" role="alert">Die Einrichtung der Datensicherung ist nicht lesbar: <span class="mono">{{.Error}}</span></p>
+{{else if not .Configured}}
+<section class="card pad" aria-labelledby="none">
+  <h2 id="none">Noch kein Repository eingerichtet</h2>
+  <p>Eingerichtet wird es in einer Konsole als Administrator am Server. Der Befehl schreibt das Druckblatt mit dem Wiederherstellungscode und fragt den Code danach einmal ab.</p>
+  <pre class="cmd mono">winfleet-server backup-repo init -path F:\WinFleet-Backup -sheet &lt;datei.html&gt;</pre>
+</section>
+{{else}}
+
+{{with .Maint}}{{template "maintNote" .}}{{end}}
+
+{{if .Unconfirmed}}
+<p class="alert" role="alert">Die Einrichtung ist noch nicht abgeschlossen: Der Wiederherstellungscode wurde nach dem Einrichten nicht erneut eingegeben. Bis dahin sichert WinFleet nichts. <span class="mono">winfleet-server backup-repo verify-code</span></p>
+{{end}}
+
+<section class="card" aria-labelledby="befunde">
+  <div class="cardhead"><h2 id="befunde">Befunde</h2><p class="hint">Dieselben Probleme gehen per Mail, wenn sie eingerichtet ist.</p></div>
+  {{if .Problems}}
+  <ul class="plain pad">
+    {{range .Problems}}<li><span class="badge t-warn">offen</span> {{.Text}}{{if .PC}} <strong>({{.PC}})</strong>{{end}}</li>{{end}}
+  </ul>
+  {{else}}
+  <p class="pad muted">Keine Befunde.</p>
+  {{end}}
+</section>
+
+{{if .HasHealth}}
+<div class="tiles">
+  {{range .Tiles}}
+  <div class="card tile"><div class="tlabel">{{.Label}}</div><div class="tvalue">{{.Value}}</div><div class="muted small">{{.Sub}}</div></div>
+  {{end}}
+</div>
+{{end}}
+
+<section class="card" aria-labelledby="verlauf">
+  <div class="cardhead history-head">
+    <div><h2 id="verlauf">Zeitverlauf</h2><p class="hint">Ein Messpunkt je Tag nach dem Aufräumen, mit B2 auch nach den Läufen.{{if .History.First}} Aufgezeichnet seit {{.History.First}}.{{end}}</p></div>
+    <nav class="range" aria-label="Zeitraum">{{range .History.Ranges}}<a href="/speicher?tage={{.Days}}#verlauf" class="btn small-btn{{if .On}} on{{end}}"{{if .On}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>
+  </div>
+  {{if .History.Charts}}
+  <div class="charts">
+    {{range .History.Charts}}
+    <figure class="chart">
+      <figcaption><span class="tlabel">{{.Title}}</span> <span class="cvalue">{{.Value}}</span><span class="muted small">{{.Sub}}</span></figcaption>
+      <svg viewBox="0 0 {{.W}} {{.H}}" role="img" aria-label="{{.Label}}">
+        {{$c := .}}
+        {{range .Grid}}<line class="grid" x1="{{$c.Left}}" x2="{{$c.Right}}" y1="{{.Y}}" y2="{{.Y}}"/><text class="ytick" x="{{$c.TickX}}" y="{{.Y}}" text-anchor="end" dominant-baseline="middle">{{.Label}}</text>{{end}}
+        <line class="base" x1="{{.Left}}" x2="{{.Right}}" y1="{{.Base}}" y2="{{.Base}}"/>
+        {{range .XLabels}}<text class="xtick" x="{{.X}}" y="{{$c.H}}" dy="-6" text-anchor="{{.Anchor}}">{{.Label}}</text>{{end}}
+        {{if .Area}}<path class="area" d="{{.Area}}"/>{{end}}
+        {{if .Line}}<path class="line" d="{{.Line}}"/>{{end}}
+        {{range .Bars}}<rect class="{{if .Neg}}barn{{else}}barp{{end}}" x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" rx="1"/>{{end}}
+        {{with .End}}<circle class="end" cx="{{.X}}" cy="{{.Y}}" r="4"/>{{end}}
+        {{range .Hits}}<g class="hit"><title>{{.Title}}</title><line class="cross" x1="{{.X}}" x2="{{.X}}" y1="10" y2="{{$c.Base}}"/><circle class="dot" cx="{{.X}}" cy="{{.Y}}" r="4"/><rect class="hitbox" x="{{.HitX}}" y="0" width="{{.HitW}}" height="{{$c.H}}"/></g>{{end}}
+      </svg>
+    </figure>
+    {{end}}
+  </div>
+  <details class="history-table" id="verlauf-tabelle">
+    <summary>Werte als Tabelle</summary>
+    <div class="scroll"><table class="tbl">
+      <thead><tr><th>Tag</th><th class="num">Gespeichert</th><th class="num">Zuwachs je Tag</th><th class="num">Daten in allen Ständen</th><th class="num">Deduplizierung</th><th class="num">Kompression</th><th class="num">Stände</th><th class="num">Laufwerk belegt</th></tr></thead>
+      <tbody>
+        {{range .History.Rows}}<tr><td class="nowrap">{{.Day}}</td><td class="num">{{size .Stored}}</td><td class="num">{{.Growth}}</td><td class="num">{{size .Logical}}</td><td class="num">{{.Factor}}</td><td class="num">{{.Rate}}</td><td class="num">{{.Snapshots}}</td><td class="num">{{.Used}}</td></tr>{{end}}
+      </tbody>
+    </table></div>
+  </details>
+  {{else if .History.First}}
+  <p class="pad muted">Im gewählten Zeitraum gibt es keinen Messpunkt.</p>
+  {{else}}
+  <p class="pad muted">Der Zeitverlauf beginnt mit dem ersten Aufräumen durch den Dienst, täglich um {{.Schedule.At}}.</p>
+  {{end}}
+  {{if .History.First}}<p class="cardfoot small"><a href="/speicher/verlauf.csv">Alle Messpunkte als CSV</a>, je Tag gesamt und je PC, Größen in Byte; für die Hochrechnung nach dem Pilot.</p>{{end}}
+</section>
+
+<div class="split">
+  <section class="card pad" aria-labelledby="ort">
+    <h2 id="ort">Ort und Belegung</h2>
+    <dl class="kv">
+      <dt>Repository</dt><dd class="mono">{{.Config.Path}}</dd>
+      <dt>Kennung</dt><dd>{{if .Reachable}}<span class="badge t-ok">passt</span>{{else}}<span class="badge t-err">nicht erreichbar</span>{{end}} <span class="mono muted">{{.Config.ID}}</span></dd>
+      {{if .Reachable}}<dt>Belegt</dt><dd>{{sizeU (sub .Total .Free)}} von {{sizeU .Total}} <span class="badge {{.SpaceTone}}">{{.FreePct}} % frei</span></dd>{{end}}
+      <dt>Grenzen</dt><dd>Warnung unter 15 % frei, neue Sicherungen werden unter 5 % abgelehnt</dd>
+      {{if .HasHealth}}
+      <dt>Index</dt><dd><span class="mono">backup.db</span> im Datenordner, {{size .Health.IndexSize}}, {{.Health.Blobs}} Chunks in {{.Health.Packs}} Packs</dd>
+      {{if .Names}}<dt>Dateinamen</dt><dd><span class="mono">files.db</span> im Datenordner, {{size .Names}}{{if .NamesLeft}}, {{.NamesLeft}} {{if eq .NamesLeft 1}}Stand wird{{else}}Stände werden{{end}} noch eingelesen{{else}}, alle Stände eingelesen{{end}}</dd>{{end}}
+      <dt>Stand der Zahlen</dt><dd>{{localTime .Health.At}} <span class="muted small">(nach jedem Aufräumen und jeder Prüfung)</span></dd>
+      {{else}}
+      <dt>Zahlen</dt><dd class="muted">erscheinen nach dem ersten Aufräumen, täglich um {{.Schedule.At}} oder mit <span class="mono">backup-repo cleanup</span></dd>
+      {{end}}
+    </dl>
+  </section>
+  <section class="card pad" aria-labelledby="key">
+    <h2 id="key">Schlüssel und Verschlüsselung</h2>
+    <dl class="kv">
+      <dt>Neue Packs</dt><dd>{{if .Config.Encrypt}}<span class="badge t-ok">verschlüsselt</span>{{else}}<span class="badge t-warn">unverschlüsselt</span>{{end}}{{if .HasHealth}} · {{.Health.Plain}} Packs unverschlüsselt{{end}}</dd>
+      <dt>Schlüssel</dt><dd><span class="mono">backup\repo.key</span> im geschützten Datenordner, nicht im Repository; steckt in jeder <span class="mono">.wfbak</span></dd>
+      <dt>Wiederherstellungscode</dt><dd>{{if .Config.Confirmed}}nach dem Einrichten bestätigt{{else}}<span class="badge t-err">nicht bestätigt</span>{{end}}</dd>
+    </dl>
+    <p class="note">Ohne Server und ohne <span class="mono">.wfbak</span> öffnet nur der Wiederherstellungscode das Repository. WinFleet zeigt ihn nie wieder an; er gehört auf Papier in den Tresor und in den Passwortmanager.</p>
+  </section>
+</div>
+
+{{if .PCs}}
+<section class="card" aria-labelledby="jepc">
+  <div class="cardhead"><h2 id="jepc">Je PC</h2><p class="hint">„Nur dieser PC“ würde frei, wenn der PC wegfällt; „gemeinsam“ teilt er mit anderen PCs.</p></div>
+  <div class="scroll"><table class="tbl">
+    <thead><tr><th>PC</th><th class="num">Stände</th><th class="num">Daten in allen Ständen</th><th class="num">Nur dieser PC</th><th class="num">Gemeinsam</th><th></th></tr></thead>
+    <tbody>
+      {{range .PCs}}
+      <tr><td>{{if .Gone}}<span class="strong mono">{{.ID}}</span> <span class="badge t-off">PC gelöscht</span>{{else}}<a href="/pcs/{{.ID}}" class="strong">{{.Name}}</a>{{if .Revoked}} <span class="badge t-err">gesperrt</span>{{end}}{{end}}</td><td class="num">{{.Snapshots}}</td><td class="num">{{size .Logical}}</td><td class="num">{{size .Own}}</td><td class="num">{{size .Shared}}</td>
+        <td class="right">{{if or .Revoked .Gone}}<a href="/speicher/pc/{{.ID}}/loeschen" class="btn small-btn">Sicherungen löschen</a>{{end}}</td></tr>
+      {{end}}
+    </tbody>
+  </table></div>
+  {{if .Revoked}}<p class="cardfoot small">Gesperrte und gelöschte PCs belegen allein {{size .Revoked}}. Ihre Stände bleiben, bis jemand sie hier löscht (I19).</p>{{end}}
+</section>
+{{end}}
+
+<section class="card" aria-labelledby="karenz">
+  <div class="cardhead"><h2 id="karenz">Gelöscht, in der Karenz</h2><p class="hint">Gelöschte Stände bleiben 7 Tage zurückholbar. Erst danach löscht das Aufräumen ihre Packs, wenn kein anderer Stand sie nutzt.</p></div>
+  {{if .Deleted}}
+  <div class="scroll"><table class="tbl">
+    <thead><tr><th>Stand</th><th>PC</th><th>Vom</th><th>Gelöscht</th><th>Endgültig ab</th><th class="num">Daten</th><th><span class="sr-only">Aktion</span></th></tr></thead>
+    <tbody>
+      {{range .Deleted}}
+      <tr>
+        <td class="mono">{{slice .ID 0 8}}</td><td>{{.PC}}</td><td class="nowrap">{{localTime .Created}}</td><td class="nowrap">{{localTime .Deleted}}</td><td class="nowrap">{{localTime .Purge}}</td><td class="num">{{size .Size}}</td>
+        <td class="nowrap"><form method="post" action="/speicher/zurueckholen" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="btn" aria-label="Stand {{slice .ID 0 8}} von {{.PC}} zurückholen">Rückgängig</button></form></td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table></div>
+  {{else}}
+  <p class="pad muted">Kein Stand in der Karenz.</p>
+  {{end}}
+  {{if and .HasHealth .Health.Pending.Packs}}<p class="cardfoot small">{{.Health.Pending.Packs}} Packs ({{size .Health.Pending.Bytes}}) sind vorgemerkt und werden nach der Karenz gelöscht.</p>{{end}}
+</section>
+
+{{if .Damaged}}
+<section class="card danger-card" aria-labelledby="schaden">
+  <div class="cardhead"><h2 id="schaden">Beschädigte Stände</h2><p class="hint">Lädt ein späterer Lauf die fehlenden Chunks neu hoch, sind die Stände wieder vollständig.</p></div>
+  <div class="scroll"><table class="tbl">
+    <thead><tr><th>Stand</th><th>PC</th><th class="num">Fehlende Chunks</th><th>Gefunden</th></tr></thead>
+    <tbody>
+      {{range .Damaged}}<tr><td class="mono">{{slice .ID 0 8}}</td><td>{{.PC}}</td><td class="num">{{.Missing}}</td><td class="nowrap">{{localTime .Found}}</td></tr>{{end}}
+    </tbody>
+  </table></div>
+</section>
+{{end}}
+
+<div class="split">
+  <section class="card pad" aria-labelledby="kopie">
+    <h2 id="kopie">Zweite Kopie</h2>
+    {{if .Copies}}
+    <dl class="kv">
+      {{range .Copies}}
+      <dt class="mono">{{.Path}}</dt><dd>Stand {{localTime .Last}}{{if .Stale}} <span class="badge t-warn">älter als 7 Tage</span>{{end}}, {{.Packs}} Packs ({{size .Bytes}})</dd>
+      {{end}}
+    </dl>
+    {{else}}
+    <p class="muted">Nur eine Kopie: Fällt das Laufwerk des Repositorys aus, sind alle Stände weg.</p>
+    {{end}}
+    <pre class="cmd mono">winfleet-server backup-repo copy -to &lt;ziel&gt;</pre>
+  </section>
+  <section class="card pad broad" aria-labelledby="wartung">
+    <h2 id="wartung">Wartung durch den Dienst</h2>
+    <p class="hint">Täglich ab {{.Schedule.At}}; verpasste Termine holt der Dienst nach, Fehlschläge versucht er stündlich erneut.</p>
+    <div class="scroll"><table class="tbl compact">
+      <thead><tr><th>Aufgabe</th><th>Abstand</th><th>Zuletzt erfolgreich</th><th>Ergebnis</th><th></th></tr></thead>
+      <tbody>
+        {{range .Tasks}}
+        <tr><td>{{.Name}}</td><td class="nowrap">{{.Every}}</td><td class="nowrap">{{localTime .State.Success}}</td>
+          <td class="small">{{if .Failing}}<span class="badge t-err">Fehler</span> {{.State.Error}}{{else if .State.Detail}}{{.State.Detail}}{{else}}<span class="muted">noch nicht gelaufen</span>{{end}}</td>
+          <td class="right">{{if .Running}}<span class="badge t-run">läuft</span>{{else if .Requested}}<span class="badge t-run">angefordert</span><div class="small muted">{{localTime .Requested.At}}, {{.Requested.By}}</div>{{else if .CanRequest}}
+            <form method="post" action="/speicher/aufgabe" class="inline">
+              <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="aufgabe" value="{{.Task}}">
+              <button type="submit" class="btn small-btn">Jetzt</button>
+            </form>{{end}}</td></tr>
+        {{end}}
+      </tbody>
+    </table></div>
+    <dl class="kv">
+      <dt>.wfbak</dt><dd>{{if .Schedule.WfbakDir}}<span class="mono">{{.Schedule.WfbakDir}}</span>, {{.Schedule.Keep}} bleiben{{else}}<span class="badge t-warn">aus</span> <span class="mono">backup-schedule -dir &lt;ordner&gt;</span>{{end}}</dd>
+      <dt>Mail</dt><dd>{{if .Mail}}an {{.Mail}}{{else}}<span class="muted">keine</span> <span class="mono">notify-mail -server … -from … -to …</span>{{end}}</dd>
+    </dl>
+  </section>
+</div>
+
+{{if .Recent}}
+<section class="card" aria-labelledby="zuletzt">
+  <div class="cardhead"><h2 id="zuletzt">Letzte Wartung</h2><p class="hint">Aus dem Audit-Log: Aufräumen, Prüfungen, Kopien und Sicherungen des Servers.</p></div>
+  <div class="scroll"><table class="tbl">
+    <thead><tr><th>Zeit</th><th>Wer</th><th>Aktion</th><th>Ergebnis</th></tr></thead>
+    <tbody>
+      {{range .Recent}}<tr><td class="nowrap">{{localTime .At}}</td><td>{{.Actor}}</td><td class="mono">{{.Action}}</td><td class="small">{{.Detail}}</td></tr>{{end}}
+    </tbody>
+  </table></div>
+</section>
+{{end}}
+
+<section class="card pad" aria-labelledby="befehle">
+  <h2 id="befehle">Befehle der Kommandozeile</h2>
+  <p class="hint">In einer Konsole als Administrator am Server. Jeder ändernde Befehl schreibt ins Audit-Log.</p>
+  <dl class="storage-cmds">
+    <dt class="mono">winfleet-server backup-repo status</dt><dd>Stand wie auf dieser Seite, direkt aus dem Repository</dd>
+    <dt class="mono">winfleet-server backup-repo analyze [&lt;pc&gt; [&lt;pc&gt;]]</dt><dd>Was PCs gemeinsam haben, dasselbe wie die Seite <a href="/speicher/analyse">Analyse</a>. PC nach Name oder ID, <span class="mono">-top 50</span> zeigt mehr Zeilen. Alle PCs, eigener und gemeinsamer Anteil:
+      <pre class="cmd cmd-small mono">winfleet-server backup-repo analyze</pre>Dazu, woraus der letzte Stand eines PCs besteht:
+      <pre class="cmd cmd-small mono">winfleet-server backup-repo analyze {{.Example 0}}</pre>Zwei PCs mit dem Vergleich gleicher Pfade:
+      <pre class="cmd cmd-small mono">winfleet-server backup-repo analyze {{.Example 0}} {{.Example 1}}</pre></dd>
+    <dt class="mono">winfleet-server backup-repo cleanup</dt><dd>Aufräumen sofort statt im täglichen Lauf</dd>
+    <dt class="mono">winfleet-server backup-repo check [-structure | -all]</dt><dd>Prüfung sofort: Stichprobe, Struktur oder alles</dd>
+    <dt class="mono">winfleet-server backup-repo move -path &lt;ordner&gt;</dt><dd>Repository umziehen, bei angehaltenem Dienst</dd>
+    <dt class="mono">winfleet-server backup-repo encryption on|off</dt><dd>Verschlüsselung neuer Packs umschalten</dd>
+    <dt class="mono">winfleet-server backup-repo verify-code</dt><dd>Wiederherstellungscode prüfen, ohne Notfall</dd>
+    <dt class="mono">winfleet-server backup-schedule</dt><dd>Zeitplan und Stand der Wartung</dd>
+  </dl>
+</section>
+{{end}}
+</div>
+{{end}}
+{{end}}

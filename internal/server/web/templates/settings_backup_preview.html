@@ -1,0 +1,46 @@
+{{define "content"}}
+{{with .Data}}
+<section class="card pad" aria-labelledby="pv">
+  <div class="row">
+    <h1 id="pv">Vorschau der Ausschlüsse: {{.Scope.Label}}</h1>
+    <a href="{{.Scope.Path}}/sicherung" class="btn small-btn">Zu den Einstellungen</a>
+  </div>
+  <p class="muted small">Gespeichert ist noch nichts; mit „Zurück“ im Browser bleiben Ihre Eingaben stehen. Gezählt wird im letzten Stand {{if eq .PCs 1}}des PCs{{else}}von {{.Stands}} der {{.PCs}} PCs dieses Bereichs{{end}}{{if .Missing}}, bei {{.Missing}} PCs ist er nicht mehr im Repository{{end}} ({{.Took}}). Profile sind hier die Ordner unter <code>\Users</code> außer Public und Default.</p>
+  {{if eq .Stands 0}}
+  <p class="muted small">Noch kein Stand, in dem sich zählen ließe.</p>
+  {{else}}
+  <table class="tbl">
+    <thead><tr><th>Ausschluss</th><th class="right">Dateien</th><th class="right">Größe</th></tr></thead>
+    <tbody>
+      {{range .Rows}}
+      <tr>
+        <td><code>{{.Rule}}</code>{{if .Applied}} <span class="muted small">schon gespeichert: im Stand steht nur, was er noch nicht ausnahm</span>{{end}}</td>
+        <td class="right">{{.Files}}{{if gt $.Data.Stands 1}} <span class="muted small">auf {{.PCs}} PCs</span>{{end}}</td>
+        <td class="right">{{size .Bytes}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{if .Top}}
+  <h2>Größte Treffer</h2>
+  <div class="scroll">
+    <table class="tbl">
+      <thead><tr><th>PC</th><th>Pfad</th><th>Ausschluss</th><th class="right">Dateien</th><th class="right">Größe</th></tr></thead>
+      <tbody>
+        {{range .Top}}
+        <tr>
+          <td><a href="/pcs/{{.PC.ID}}#sicherung">{{.PC.Hostname}}</a></td>
+          <td class="mono">{{.Path}}{{if .Dir}}\{{end}}</td>
+          <td><code>{{.Rule}}</code></td>
+          <td class="right">{{.Files}}</td>
+          <td class="right">{{size .Bytes}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+  {{end}}
+</section>
+{{end}}
+{{end}}

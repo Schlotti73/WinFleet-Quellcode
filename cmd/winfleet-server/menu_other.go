@@ -1,0 +1,10 @@
+//go:build !windows
+
+package main
+
+import "errors"
+
+// menuCmd: Menü und Assistent gibt es nur unter Windows (E30, E31).
+func menuCmd([]string) error {
+	return errors.New("das Menü gibt es nur unter Windows; unter Linux die Befehle der Kommandozeile nutzen")
+}

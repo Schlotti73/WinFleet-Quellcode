@@ -1,0 +1,79 @@
+{{define "content"}}
+{{with .Data}}
+<div class="crumbs muted small"><a href="/pcs">PCs</a> › <a href="/pcs/{{.PC.ID}}#sicherung">{{.PC.Hostname}}</a> › Sicherungslauf</div>
+<div class="stack" id="sicherungslauf" data-live>
+<div class="pagehead row">
+  <div>
+    <h1>Sicherungslauf vom {{localTime .Run.StartedAt}}</h1>
+    <p class="muted">{{.PC.Hostname}} · {{.Run.Trigger}} · <span class="badge {{.Run.Tone}}">{{.Run.StatusText}}</span>{{if .Run.ReasonText}} {{.Run.ReasonText}}{{end}}</p>
+  </div>
+  {{if and (eq .Run.Status "done") .Run.Snapshot}}<div class="actions"><a href="/pcs/{{.PC.ID}}/stand/{{.Run.Snapshot}}" class="btn">Stand durchsuchen</a></div>{{end}}
+</div>
+{{if .Run.Detail}}<p class="note">{{.Run.Detail}}</p>{{end}}
+
+{{range .Live}}<section class="card pad">{{template "backupProgress" .}}</section>{{end}}
+
+{{if .HasReport}}
+{{$rep := .Report}}
+<div class="split">
+  <section class="card pad" aria-labelledby="menge">
+    <h2 id="menge">Menge</h2>
+    <dl class="kv">
+      <dt>Gesichert</dt><dd>{{size $rep.Saved.Bytes}} in {{$rep.Saved.Files}} Dateien{{if ne .Run.Status "done"}} <span class="muted small">bis zum Abbruch</span>{{end}}</dd>
+      <dt>Gelesen</dt><dd>{{size $rep.Read.Bytes}} in {{$rep.Read.Files}} Dateien{{if $rep.FullRead}} <span class="muted small">alle Dateien ganz gelesen</span>{{end}}</dd>
+      <dt>Unverändert übernommen</dt><dd>{{size $rep.Reused.Bytes}} in {{$rep.Reused.Files}} Dateien</dd>
+      <dt>Hochgeladen</dt><dd>{{size .Run.Uploaded}}</dd>
+      <dt>Neu gespeichert</dt><dd>{{size .Run.Stored}} <span class="muted small">vor der Kompression; den Rest hatte das Repository schon</span></dd>
+    </dl>
+  </section>
+  <section class="card pad" aria-labelledby="tempo">
+    <h2 id="tempo">Tempo und Ersparnis</h2>
+    <dl class="kv">
+      <dt>Dauer</dt><dd>{{.Duration}}</dd>
+      <dt>Lesen im Mittel</dt><dd>{{.Speeds.Read}}</dd>
+      <dt>Hochladen im Mittel</dt><dd>{{.Speeds.Upload}}</dd>
+      <dt>Nicht übertragen</dt><dd>{{size .NotSent}} ({{.Saved}})</dd>
+    </dl>
+    <p class="muted small">Die Mittel gelten für den ganzen Lauf, also samt der Zeit für unveränderte Dateien.</p>
+    {{if $rep.DefenderExclusion}}<p class="muted small">Der Echtzeitschutz von Defender hat Dateien, die der Agent in diesem Lauf las, ganz oder zeitweise nicht geprüft (Einstellung „Agent bei Defender ausnehmen“).</p>{{end}}
+  </section>
+</div>
+
+<section class="card" aria-labelledby="zuwachs">
+  <div class="cardhead"><h2 id="zuwachs">Größter Zuwachs</h2><p class="hint">Dateien mit den meisten neu hochgeladenen Daten, höchstens 10.</p></div>
+  {{if $rep.Top}}
+  <div class="scroll"><table class="tbl">
+    <thead><tr><th>Datei</th><th class="right">Größe</th><th class="right">hochgeladen</th></tr></thead>
+    <tbody>{{range $rep.Top}}<tr><td class="mono wrap">{{.Path}}</td><td class="right nowrap">{{size .Size}}</td><td class="right nowrap">{{size .Uploaded}}</td></tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<p class="pad muted">Nichts Neues hochgeladen.</p>{{end}}
+</section>
+
+<section class="card" aria-labelledby="fehlt">
+  <div class="cardhead"><h2 id="fehlt">Nicht gesichert</h2>
+    <p class="hint">{{$rep.SkippedTotal}} {{if eq $rep.SkippedTotal 1}}Eintrag{{else}}Einträge{{end}} einzeln übersprungen{{if $rep.Cloud.Files}} · {{$rep.Cloud.Files}} Dateien ({{size $rep.Cloud.Bytes}}) nur in der Cloud, nicht heruntergeladen{{end}}</p></div>
+  {{if $rep.VolumesSkipped}}<p class="pad small">Laufwerke, die der Agent nicht sichert: {{range $i, $v := $rep.VolumesSkipped}}{{if $i}}, {{end}}{{$v}}{{end}}</p>{{end}}
+  {{if $rep.RepoVolumes}}<p class="pad small">Ganz ausgelassen, weil dort das Repository liegt: {{range $i, $v := $rep.RepoVolumes}}{{if $i}}, {{end}}{{$v}}{{end}}</p>{{end}}
+  {{if $rep.Skipped}}
+  <div class="scroll"><table class="tbl">
+    <thead><tr><th>Pfad</th><th>Grund</th><th class="right">Größe</th></tr></thead>
+    <tbody>{{range $rep.Skipped}}<tr><td class="mono wrap">{{.Path}}</td><td>{{skipText .Reason}}{{if .Detail}}<div class="muted small">{{.Detail}}</div>{{end}}</td><td class="right nowrap">{{if .Size}}{{size .Size}}{{else}}–{{end}}</td></tr>{{end}}</tbody>
+  </table></div>
+  {{if gt $rep.SkippedTotal (len64 $rep.Skipped)}}<p class="cardfoot muted small">Gezeigt sind die ersten {{len $rep.Skipped}}.</p>{{end}}
+  {{end}}
+  {{if .Excluded}}
+  <details class="history-table" id="ausschluesse"><summary>Treffer der Ausschlüsse ({{len .Excluded}})</summary>
+  <div class="scroll"><table class="tbl compact">
+    <thead><tr><th>Ausschluss</th><th>Quelle</th><th class="right">Dateien</th><th class="right">Größe</th></tr></thead>
+    <tbody>{{range .Excluded}}<tr><td class="mono wrap">{{.Label}}{{if .New}} <span class="badge t-run">neu</span>{{end}}</td><td>{{sourceText .Source}}</td>{{if .NotCounted}}<td class="right muted" colspan="2">nicht gezählt</td>{{else}}<td class="right">{{.Files}}</td><td class="right nowrap">{{size .Bytes}}</td>{{end}}</tr>{{end}}</tbody>
+  </table></div></details>
+  {{end}}
+</section>
+{{else if not .Live}}
+<p class="note">Zu diesem Lauf gibt es keinen Bericht, etwa weil der PC die Verbindung verloren hat oder der Lauf vor dem Lesen endete. Bekannt sind {{size .Run.Uploaded}} hochgeladen und {{size .Run.Stored}} neu gespeichert, Dauer {{.Duration}}.</p>
+{{else}}
+<p class="muted">Der Bericht mit allen Zahlen kommt am Ende des Laufs.</p>
+{{end}}
+</div>
+{{end}}
+{{end}}

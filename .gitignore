@@ -1,0 +1,24 @@
+# Build-Ergebnisse
+/dist/
+/spike/dist/
+*.exe
+
+# Laufzeitdaten des Servers, niemals einchecken
+*.db
+*.db-shm
+*.db-wal
+
+# Schlüsselmaterial, niemals einchecken
+*.key
+*.pem
+*.wfkey
+
+# Rohergebnisse aus der Test-VM, ausgewertet in .docs/Spike-Ergebnis.md
+/spike/ergebnis/
+
+# Von WiX geladene Erweiterungen (dotnet wix extension add)
+/.wix/
+
+# Build-Ausgaben der MSI-Aktion
+/installer/EnrollAction/bin/
+/installer/EnrollAction/obj/

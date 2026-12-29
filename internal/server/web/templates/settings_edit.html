@@ -1,0 +1,89 @@
+{{define "head"}}<script src="/static/settings.js" defer></script>{{end}}
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+{{$f := .}}
+<div class="crumbs muted small">{{template "settingsCrumbs" .Scope}} › {{if eq .Scope.Scope "pc"}}Einstellungen{{else}}{{.Scope.Label}}{{end}}</div>
+<div class="pagehead">
+  <div class="row"><h1>Einstellungen: {{.Scope.Label}}</h1>{{template "settingsBack" .Scope}}</div>
+  <p class="muted">{{if eq .Scope.Scope "global"}}Gilt für alle PCs, solange Gruppe oder PC nichts anderes festlegen. „Standard“ heißt: winfleet-Vorgabe.{{else}}„Erben“ übernimmt den Wert von {{if eq .Scope.Scope "group"}}global{{else}}Gruppe oder global{{end}}; daneben steht, was dann gilt.{{end}} Zum Ändern das Häkchen wegnehmen; bis dahin ist das Feld gesperrt.</p>
+</div>
+
+<p class="small"><a href="{{.Scope.Path}}/sicherung">Sicherung für {{.Scope.Label}} einstellen</a></p>
+
+<form method="post" action="{{.Scope.Path}}" class="settings">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+
+  <section class="card pad">
+    <div class="row"><h2>Wartungsfenster</h2>
+      {{template "erben" (index .Fields "windows")}}</div>
+    <p class="muted small">Lokale Zeit des PCs. In einem Fenster startet der geplante Lauf; automatische Neustarts gibt es nur hier. War der PC aus, holt er den Lauf nach dem Start nach. {{template "geerbt" (index .Fields "windows")}}</p>
+    {{template "abweichend" (index .Fields "windows")}}
+    {{template "fenster" (windowsArgs "windows" .Windows .DayOrder .DayNames .Durations)}}
+  </section>
+
+  <section class="card pad">
+    <div class="row"><h2>Teile geplanter Läufe</h2>
+      {{template "erben" (index .Fields "parts")}}</div>
+    <div class="days">
+      <label class="check"><input type="checkbox" name="teil_winget" value="1"{{if index .Parts "winget"}} checked{{end}} data-key="parts" data-geerbt="{{if index .Geerbt.Parts "winget"}}1{{else}}0{{end}}"> Programme aus winget</label>
+      <label class="check"><input type="checkbox" name="teil_wu" value="1"{{if index .Parts "wu"}} checked{{end}} data-key="parts" data-geerbt="{{if index .Geerbt.Parts "wu"}}1{{else}}0{{end}}"> Windows Update (Sicherheit, kritisch, Rollups; nie Treiber oder Funktionsupdates)</label>
+      <label class="check"><input type="checkbox" name="teil_reboot" value="1"{{if index .Parts "reboot"}} checked{{end}} data-key="parts" data-geerbt="{{if index .Geerbt.Parts "reboot"}}1{{else}}0{{end}}"> Neustart nach der Regel unten</label>
+    </div>
+    <p class="muted small">{{template "geerbt" (index .Fields "parts")}}</p>
+    {{template "abweichend" (index .Fields "parts")}}
+  </section>
+
+  <section class="card pad">
+    <div class="row"><h2>Angemeldete Nutzer und Nachholen</h2></div>
+    <div class="row-tight">
+      {{template "erben" (index .Fields "defer_when_user")}}
+      <label class="switch"><input type="hidden" name="verschieben" value="0"><input type="checkbox" role="switch" name="verschieben" value="1"{{if .Defer}} checked{{end}} data-key="defer_when_user" data-geerbt="{{if .Geerbt.Defer}}1{{else}}0{{end}}"> Verschieben, wenn jemand angemeldet ist</label>
+      <label>höchstens <input type="number" name="verschieben_max" min="0" max="10" value="{{.MaxDefer}}" class="num" data-key="defer_when_user" data-geerbt="{{.Geerbt.MaxDefer}}">-mal, danach trotzdem</label>
+    </div>
+    <p class="muted small">Verschoben wird ins nächste Fenster. {{template "geerbt" (index .Fields "defer_when_user")}}</p>
+    {{template "abweichend" (index .Fields "defer_when_user")}}
+    <div class="row-tight">
+      {{template "erben" (index .Fields "catch_up_minutes")}}
+      <label>Verpasstes Fenster nachholen nach <input type="number" name="nachholen" min="0" max="240" value="{{.CatchUp}}" class="num" data-key="catch_up_minutes" data-geerbt="{{.Geerbt.CatchUp}}"> Minuten ab dem Start</label>
+    </div>
+    <p class="muted small">{{template "geerbt" (index .Fields "catch_up_minutes")}}</p>
+    {{template "abweichend" (index .Fields "catch_up_minutes")}}
+  </section>
+
+  <section class="card pad">
+    <div class="row"><h2>Neustart</h2>
+      {{template "erben" (index .Fields "reboot")}}</div>
+    <div class="days">
+      {{range .Reboots}}<label class="check"><input type="radio" name="neustart" value="{{.Key}}"{{if eq .Key $f.Reboot}} checked{{end}} data-key="reboot" data-geerbt="{{if eq .Key $f.Geerbt.Reboot}}1{{else}}0{{end}}"> {{.Label}}</label>{{end}}
+    </div>
+    <p class="muted small">Automatisch nur im Wartungsfenster. Ein Klick auf „Neustart …“ auf der PC-Seite wirkt immer und warnt angemeldete Nutzer 15 Minuten vorher. {{template "geerbt" (index .Fields "reboot")}}</p>
+    {{template "abweichend" (index .Fields "reboot")}}
+  </section>
+
+  <section class="card pad">
+    <div class="row"><h2>Defender-Definitionen</h2>
+      {{template "erben" (index .Fields "defender_hours")}}</div>
+    <label>Automatisch aktualisieren
+      <select name="defender" data-key="defender_hours" data-geerbt="{{.Geerbt.Defender}}">{{range .Choices}}<option value="{{.}}"{{if eq . $f.Defender}} selected{{end}}>{{if eq . 0}}Standard (nur wenn älter als 24 Stunden){{else if eq . 1}}jede Stunde{{else}}alle {{.}} Stunden{{end}}</option>{{end}}</select>
+    </label>
+    <p class="muted small">Gilt auch außerhalb des Wartungsfensters und ohne Neustart, nur wenn Defender der aktive Virenschutz ist. Ein Klick auf „Defender aktualisieren“ zählt als Update und startet den Abstand neu. Wirkt ab Agent {{.MinDefenderAgent}}; ältere Agents arbeiten weiter mit dem Standard. {{template "geerbt" (index .Fields "defender_hours")}}</p>
+    {{template "abweichend" (index .Fields "defender_hours")}}
+  </section>
+
+  <section class="card pad">
+    <div class="row"><h2>Symbol im Infobereich</h2>
+      {{template "erben" (index .Fields "tray")}}</div>
+    <div class="days">
+      {{range .Trays}}<label class="check"><input type="radio" name="symbol" value="{{.Key}}"{{if eq .Key $f.Tray}} checked{{end}} data-key="tray" data-geerbt="{{if eq .Key $f.Geerbt.Tray}}1{{else}}0{{end}}"> {{.Label}}</label>{{end}}
+    </div>
+    <p class="muted small">Zeigt angemeldeten Nutzern neben der Uhr, was WinFleet gerade tut: laufende Aufgabe, Sicherung, letzte und nächste Läufe, ausstehender Neustart. Es zeigt nur an und meldet sich nie von selbst. Windows legt neue Symbole zuerst hinter den Pfeil ^ neben der Uhr; von dort lässt es sich in die Taskleiste ziehen.</p>
+    <p class="small"><strong>Technische Einzelheiten sieht jeder Nutzer des PCs:</strong> Fehlercodes, fehlende Updates, Stand von Defender und die letzten Logzeilen. Darin können Namen anderer Nutzer und Dateipfade stehen. Am besten nur für die Fehlersuche einschalten.</p>
+    <p class="muted small">Wirkt ab Agent {{.MinTrayAgent}}. {{template "geerbt" (index .Fields "tray")}}</p>
+    {{template "abweichend" (index .Fields "tray")}}
+  </section>
+
+  <div class="row-tight"><button type="submit" class="btn primary">Speichern</button><a href="{{.Scope.Back}}" class="btn">Abbrechen</a></div>
+</form>
+{{end}}
+{{end}}

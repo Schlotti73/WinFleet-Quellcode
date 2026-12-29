@@ -1,0 +1,106 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+{{$d := .}}
+<div class="crumbs muted small"><a href="/software">Software</a> › {{if .Name}}{{.Name}}{{else}}{{.ID}}{{end}}</div>
+<div class="pagehead row">
+  <div>
+    <h1>{{if .Name}}{{.Name}}{{else}}{{.ID}}{{end}}</h1>
+    <p class="muted"><span class="mono">{{.ID}}</span>{{if .Version}} · neueste Version <span class="mono">{{.Version}}</span>{{end}} · installiert auf {{.Installed}} von {{len .PCs}} PCs (laut Inventar)</p>
+  </div>
+  {{if .Search}}<div class="actions"><a href="/software/suche/{{.Search}}" class="btn">Zurück zur Suche</a></div>{{end}}
+</div>
+
+<div id="paket-fehlen" data-live>
+{{if .Alerts}}
+<section class="card pad danger-card" aria-labelledby="miss">
+  <h2 id="miss">Fehlt auf {{len .Alerts}} {{if eq (len .Alerts) 1}}PC{{else}}PCs{{end}}</h2>
+  <ul class="plain">
+    {{range .Alerts}}
+    <li><span class="badge t-crit">fehlt</span> <a href="/pcs/{{.AgentID}}" class="strong">{{.Hostname}}</a>: {{.Text}} <span class="muted small">{{ago .CreatedAt}}</span>
+      <form method="post" action="/software/hinweise/{{.ID}}/erledigt" class="inline">
+        <input type="hidden" name="csrf" value="{{$csrf}}">
+        <input type="hidden" name="zurueck" value="/software/paket/{{$d.ID}}">
+        <button type="submit" class="btn small-btn">{{template "icon" "check"}}Erledigt</button>
+      </form>
+    </li>
+    {{end}}
+  </ul>
+  <p class="muted small">Neu installieren: die PCs unten markieren und „Installieren …“ wählen.</p>
+</section>
+{{end}}
+</div>
+
+{{if .Excluded}}
+<p class="note">Für dieses Paket gilt eine Ausnahme ({{range $i, $e := .Excluded}}{{if $i}}, {{end}}{{$e}}{{end}}): Upgrades und Uninstall-Install lassen es dort aus. Installieren und Entfernen per Klick wirken trotzdem.</p>
+{{end}}
+
+<section class="card" aria-labelledby="pcs" id="paket-pcs" data-live>
+  <div class="cardhead"><h2 id="pcs">PCs</h2></div>
+  <form method="post" action="/software/auftrag">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <input type="hidden" name="paket" value="{{.ID}}">
+    <input type="hidden" name="name" value="{{.Name}}">
+    <div class="scroll">
+      <table class="tbl">
+        <thead><tr><th><input type="checkbox" data-select-all hidden title="Alle angezeigten PCs markieren" aria-label="Alle angezeigten PCs markieren"><span class="sr">Auswahl</span></th><th>PC</th><th>Gruppe</th><th>Zustand</th><th>Installiert</th><th>Offen</th></tr></thead>
+        <tbody>
+          {{range .PCs}}
+          <tr id="pkrow-{{.ID}}" data-live>
+            <td><input type="checkbox" name="id" value="{{.ID}}" aria-label="{{.Hostname}} auswählen"></td>
+            <td><a href="/pcs/{{.ID}}" class="strong">{{.Hostname}}</a></td>
+            <td>{{if .Group}}{{.Group}}{{else}}<span class="muted">–</span>{{end}}</td>
+            <td><span class="badge {{.Tone}}">{{.State}}</span></td>
+            <td>{{with .Install}}<span class="mono">{{.InstalledVersion}}</span>{{if ne .Source "winget"}} <span class="badge t-off">nicht aus winget</span>{{else if .UpdateAvailable}} <span class="badge t-warn">Update {{.AvailableVersion}}</span>{{end}}{{else}}<span class="muted">nein</span>{{end}}</td>
+            <td class="small">{{range $i, $o := .OpenJobs}}{{if $i}}, {{end}}{{$o}}{{end}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    <div class="cardfoot">
+      <div class="inline-form">
+        {{if .Groups}}
+        <label for="gruppe">oder ganze Gruppe</label>
+        <select id="gruppe" name="gruppe">
+          <option value="0">keine</option>
+          {{range .Groups}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+        </select>
+        {{end}}
+        <button type="submit" name="aktion" value="install" class="btn primary">Installieren …</button>
+        <button type="submit" name="aktion" value="uninstall" class="btn danger">Entfernen …</button>
+        <button type="submit" name="aktion" value="reinstall" class="btn danger">Uninstall-Install …</button>
+      </div>
+      <p class="hint">Vor dem Ausführen zeigt die nächste Seite Paket und Zahl der PCs. Installiert wird nur, wo das Paket fehlt; entfernt nur, wo es aus winget installiert ist.</p>
+    </div>
+  </form>
+</section>
+
+<section class="card pad" aria-labelledby="flag">
+  <h2 id="flag">Automatisches Uninstall-Install</h2>
+  <p>{{if .Flag.ReinstallAuto}}<span class="badge t-warn">freigegeben</span> seit {{localTime .Flag.UpdatedAt}} von {{.Flag.UpdatedBy}}{{if .Flag.Note}}: {{.Flag.Note}}{{end}}{{else}}<span class="badge t-off">nicht freigegeben</span>{{end}}</p>
+  <p class="muted small">Freigegeben heißt: Scheitert ein Upgrade dieses Pakets auch nach den Wiederholungen, entfernt der Agent das Programm und installiert es neu. Scheitert das, versucht er die alte Version wiederherzustellen. Einstellungen oder Lizenzen des Programms können dabei verloren gehen. Ohne Freigabe gibt es Uninstall-Install nur per Klick.</p>
+  <form method="post" action="/software/paket/{{.ID}}/freigabe" class="inline-form">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    {{if .Flag.ReinstallAuto}}
+    <input type="hidden" name="auto" value="0">
+    <button type="submit" class="btn">Freigabe aufheben</button>
+    {{else}}
+    <input type="hidden" name="auto" value="1">
+    <label for="notiz">Grund</label>
+    <input id="notiz" name="notiz" type="text" maxlength="200">
+    <button type="submit" class="btn">Freigeben</button>
+    {{end}}
+  </form>
+</section>
+
+<section class="card" aria-labelledby="jobs" id="paket-auftraege" data-live>
+  <div class="cardhead row"><h2 id="jobs">Aufträge für dieses Paket</h2><a href="/software/auftraege" class="small">alle Aufträge</a></div>
+  {{if .Jobs}}
+  {{template "software_jobs_table" (jobsTable $csrf .Jobs (printf "/software/paket/%s" .ID))}}
+  {{else}}
+  <p class="pad muted">Noch keine.</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}

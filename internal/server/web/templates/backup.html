@@ -1,0 +1,90 @@
+{{define "content"}}
+{{with .Data}}
+<div class="pagehead">
+  <div class="row"><h1>Sicherung</h1><a href="/einstellungen/sicherung" class="btn small-btn">Vorgaben</a></div>
+  <p class="muted">Datensicherung der PCs: Zustand, letzter Stand und Zuwachs je PC. Belegung, Verlauf und Stände in der Karenz stehen auf der Seite <a href="/speicher">Speicher</a>.</p>
+</div>
+
+<div class="stack" id="sicherung-stand" data-live>
+{{if not .Configured}}
+<p class="note">Noch kein Repository eingerichtet; bis dahin sichert kein PC. Einrichten mit <span class="mono">winfleet-server backup-repo init</span>, siehe <a href="/speicher">Speicher</a>.</p>
+{{else if .Unconfirm}}
+<p class="alert" role="alert">Der Wiederherstellungscode ist noch nicht bestätigt. Bis dahin sichert WinFleet nichts. <span class="mono">winfleet-server backup-repo verify-code</span></p>
+{{end}}
+
+{{if .HasHealth}}
+<section class="card pad" aria-labelledby="ersparnis">
+  <h2 id="ersparnis">Ersparnis</h2>
+  <p>{{size .Health.Stats.Logical}} in allen Ständen · {{size .Health.Stats.Unique}} nach Deduplizierung ({{.Factor}}) · {{size .Health.Stats.Stored}} gespeichert (Kompression {{.Compress}}) · eingespart {{size .SavedBytes}} ({{.Saved}})</p>
+  <p class="muted small">Stand {{localTime .Health.At}}, nach dem letzten Lauf, Aufräumen oder Prüfung.</p>
+</section>
+{{end}}
+
+<section class="card" aria-labelledby="jepc">
+  <div class="cardhead"><h2 id="jepc">Je PC</h2><p class="hint">„Nur dieser PC“ würde frei, wenn der PC wegfällt; „gemeinsam“ teilt er mit anderen PCs. Einschalten unter <a href="/einstellungen/sicherung">Sicherungsvorgaben</a>, global, je Gruppe oder je PC.</p></div>
+  {{if .Rows}}
+  <div class="scroll"><table class="tbl">
+    <thead><tr><th>PC</th><th>Sicherung</th><th>Letzter Stand</th><th class="num">Neu hochgeladen</th><th class="num">Dauer</th><th class="num">Stände</th><th class="num">Nur dieser PC</th><th class="num">Gemeinsam</th><th>Status</th></tr></thead>
+    <tbody>
+      {{range .Rows}}
+      <tr>
+        <td><a href="/pcs/{{.ID}}#sicherung" class="strong">{{.Name}}</a>{{if .Revoked}} <span class="badge t-err">gesperrt</span>{{end}}</td>
+        <td><span class="badge {{.Tone}}">{{.State}}</span></td>
+        <td class="nowrap">{{if .LastDone.ID}}{{localTime .LastDone.EndedAt}}{{else}}<span class="muted">noch keiner</span>{{end}}</td>
+        <td class="num">{{if .LastDone.ID}}{{size .LastDone.Uploaded}}{{else}}–{{end}}</td>
+        <td class="num">{{if .LastDone.ID}}{{.Duration}}{{else}}–{{end}}</td>
+        <td class="num">{{.Snapshots}}</td>
+        <td class="num">{{size .Own}}</td>
+        <td class="num">{{size .Shared}}</td>
+        <td>{{if .Href}}<a href="{{.Href}}"><span class="badge {{.StatusTone}}">{{.Status}}</span></a>{{else}}<span class="badge {{.StatusTone}}">{{.Status}}</span>{{end}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table></div>
+  {{else}}
+  <p class="pad muted">Für keinen PC ist die Sicherung eingeschaltet.</p>
+  {{end}}
+  {{if or .Off .TooOld}}<p class="cardfoot small">{{if .Off}}{{.Off}} PCs ohne Sicherung.{{end}}{{if .TooOld}} {{.TooOld}} PCs mit eingeschalteter Sicherung haben einen Agent unter 0.10.0 und sichern erst nach dem Update.{{end}}</p>{{end}}
+</section>
+
+{{if .VMs}}
+<section class="card" aria-labelledby="vms">
+  <div class="cardhead"><h2 id="vms">Virtuelle Maschinen</h2><p class="hint">Alle gesicherten VMs der Hyper-V-Hosts. Der Name öffnet die VM mit allen ihren Dateien und Ständen.</p></div>
+  <div class="scroll"><table class="tbl">
+    <thead><tr><th>VM</th><th>Host</th><th>Letzter Stand</th><th>Zustand</th><th class="num">Dateien</th><th class="num">Größe</th>{{if .VMsCounted}}<th class="num">Stände</th>{{end}}</tr></thead>
+    <tbody>
+      {{$counted := .VMsCounted}}
+      {{range .VMs}}{{$o := .}}{{with .Last}}
+      <tr>
+        <td><a href="{{.Href}}" class="strong">{{$o.Name}}</a>{{if .TPM}} <span class="small muted">vTPM</span>{{end}}</td>
+        <td><a href="/pcs/{{$o.HostID}}#sicherung">{{$o.Host}}</a></td>
+        <td class="nowrap">{{localTime .At}}{{if $o.Gone}}<div class="small muted">fehlt im neuesten Stand des Hosts</div>{{end}}</td>
+        <td><span class="badge {{.Tone}}">{{.Text}}</span>{{with .Why}}<div class="small muted">{{.}}</div>{{end}}</td>
+        <td class="num">{{.Files}}</td>
+        <td class="num">{{size .Bytes}}</td>
+        {{if $counted}}<td class="num">{{len $o.Points}}{{if ne $o.CompletePoints (len $o.Points)}}<div class="small muted nowrap">{{$o.CompletePoints}} vollständig</div>{{end}}</td>{{end}}
+      </tr>
+      {{end}}{{end}}
+    </tbody>
+  </table></div>
+</section>
+{{end}}
+
+{{if .Tasks}}
+<section class="card pad" aria-labelledby="wartung">
+  <div class="row"><h2 id="wartung">Wartung</h2><a href="/speicher#wartung" class="small">Einzelheiten und „Jetzt“ auf der Seite Speicher</a></div>
+  <table class="tbl">
+    <thead><tr><th>Aufgabe</th><th>Abstand</th><th>Zuletzt erfolgreich</th><th>Zustand</th></tr></thead>
+    <tbody>
+      {{range .Tasks}}
+      <tr><td>{{.Name}}</td><td class="nowrap">{{.Every}}</td><td class="nowrap">{{localTime .State.Success}}</td>
+        <td>{{if .Failing}}<span class="badge t-err">Fehler</span>{{else if .State.Success.IsZero}}<span class="muted">noch nicht gelaufen</span>{{else}}<span class="badge t-ok">in Ordnung</span>{{end}}</td></tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{if not .Wfbak}}<p class="small"><span class="badge t-warn">aus</span> Die tägliche Sicherung des Servers (.wfbak) ist nicht eingerichtet: <span class="mono">winfleet-server backup-schedule -dir &lt;ordner&gt;</span></p>{{end}}
+</section>
+{{end}}
+</div>
+{{end}}
+{{end}}

@@ -1,0 +1,44 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+<section class="card pad confirm{{if .Action.Danger}} danger-card{{end}}" aria-labelledby="ch">
+  <h1 id="ch">{{if .Name}}{{.Name}}{{else}}{{.Package}}{{end}} auf {{len .Targets}} {{if eq (len .Targets) 1}}PC{{else}}PCs{{end}} {{.Action.Verb}}?</h1>
+  <p>Paket <span class="mono strong">{{.Package}}</span> aus der Quelle <span class="mono">winget</span>, maschinenweit und still.</p>
+  {{if .Targets}}
+  <p>Betroffen ({{len .Targets}}):</p>
+  <ul class="plain">
+    {{range .Targets}}<li><span class="strong">{{.Hostname}}</span>{{if .Version}} <span class="mono muted small">{{.Version}}</span>{{end}}{{if .Offline}} <span class="badge t-off">offline</span>{{end}}</li>{{end}}
+  </ul>
+  {{if .Offline}}<p class="muted small">{{.Offline}} davon offline: Der Auftrag wartet, bis sich der PC meldet, und verfällt nach {{.Lifetime}}.</p>{{end}}
+  {{end}}
+  {{if .Skipped}}<p class="note">Ausgelassen ({{len .Skipped}}): {{range $i, $s := .Skipped}}{{if $i}}, {{end}}{{$s}}{{end}}</p>{{end}}
+  {{if eq .Action.Key "uninstall"}}
+  <p class="strong">Das Programm wird von diesen PCs entfernt. Angemeldete Nutzer bekommen keine Warnung.</p>
+  {{else if eq .Action.Key "reinstall"}}
+  <p class="strong">Das Programm wird entfernt und neu installiert. Einstellungen oder Lizenzen können verloren gehen. Scheitert die Neuinstallation, versucht der Agent die alte Version wiederherzustellen; gelingt auch das nicht, fehlt das Programm danach und erscheint unter „Braucht Aufmerksamkeit“.</p>
+  {{end}}
+  {{if .Targets}}
+  <form method="post" action="/software/auftrag/start" class="form">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <input type="hidden" name="aktion" value="{{.Action.Key}}">
+    <input type="hidden" name="paket" value="{{.Package}}">
+    <input type="hidden" name="name" value="{{.Name}}">
+    <input type="hidden" name="anzahl" value="{{len .Targets}}">
+    {{if .Group}}<input type="hidden" name="gruppe" value="{{.Group}}">{{end}}
+    {{range .Targets}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
+    {{if .Action.Danger}}
+    <label for="bestaetigung">Zur Bestätigung die Paket-ID <span class="mono">{{.Package}}</span> eingeben</label>
+    <input id="bestaetigung" name="bestaetigung" type="text" autocomplete="off" spellcheck="false" required maxlength="128">
+    {{end}}
+    <div class="row-tight">
+      <a href="{{.Back}}" class="btn">Abbrechen</a>
+      <button type="submit" class="btn {{if .Action.Danger}}danger-solid{{else}}primary{{end}}">{{.Action.Title}} auf {{len .Targets}} {{if eq (len .Targets) 1}}PC{{else}}PCs{{end}}</button>
+    </div>
+  </form>
+  {{else}}
+  <p class="alert">Kein PC bleibt übrig.</p>
+  <p><a href="{{.Back}}" class="btn">Zurück</a></p>
+  {{end}}
+</section>
+{{end}}
+{{end}}

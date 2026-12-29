@@ -1,0 +1,29 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+<section class="card pad confirm" aria-labelledby="uh">
+  <h1 id="uh">Agent {{.Release.Version}} auf {{len .Targets}} {{if eq (len .Targets) 1}}PC{{else}}PCs{{end}} verteilen?</h1>
+  {{if .Targets}}
+  <p>Jeder PC prüft die Signatur, lädt Agent{{if .Release.Runtime.Version}} und Laufzeitpaket <span class="mono">{{.Release.Runtime.Version}}</span>{{end}}, wartet, bis kein Lauf mehr aktiv ist, und startet neu. Meldet sich die neue Version nicht innerhalb von 5 Minuten, kehrt der PC zur alten zurück.</p>
+  <ul class="plain">
+    {{range .Targets}}<li><span class="strong">{{.Hostname}}</span> <span class="mono muted">{{.Version}} → {{$.Data.Release.Version}}</span>{{if .Offline}} <span class="badge t-off">offline</span>{{end}}</li>{{end}}
+  </ul>
+  {{if .Offline}}<p class="muted small">{{.Offline}} davon offline: Der Auftrag wartet, bis sich der PC meldet, und verfällt nach {{.Lifetime}}.</p>{{end}}
+  {{end}}
+  {{if .Skipped}}<p class="alert">Übersprungen: {{range $i, $s := .Skipped}}{{if $i}}, {{end}}{{$s}}{{end}}</p>{{end}}
+  {{if .Targets}}
+  <form method="post" action="/agent-versionen/verteilen/start" class="form">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <input type="hidden" name="version" value="{{.Release.Version}}">
+    {{range .Targets}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
+    <div class="row-tight">
+      <a href="/update" class="btn">Abbrechen</a>
+      <button type="submit" class="btn primary">Auf {{len .Targets}} {{if eq (len .Targets) 1}}PC{{else}}PCs{{end}} verteilen</button>
+    </div>
+  </form>
+  {{else}}
+  <p><a href="/update" class="btn">Zurück</a></p>
+  {{end}}
+</section>
+{{end}}
+{{end}}

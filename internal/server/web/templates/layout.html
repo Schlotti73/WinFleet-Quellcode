@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="de"{{if .Version}} data-version="{{.Version}}"{{end}}{{if .Theme}} data-theme="{{.Theme}}"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{{.Title}} · WinFleet</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+{{if .User}}<script src="/static/refresh.js" defer></script>
+<script src="/static/session.js" defer></script>
+<script src="/static/ui.js" defer></script>{{end}}
+{{block "head" .}}{{end}}
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="/static/logo.svg" alt="" width="32" height="32"><span class="logo">WinFleet</span></div>
+  {{if .User}}
+  <div class="who">
+    {{/* Den Knopf zeigt erst ui.js, ohne Skript tut er nichts. */}}
+    <button type="button" class="link-light hdrbtn" id="theme-toggle" data-current="{{.Theme}}" hidden>
+      <span data-mode="">{{template "icon" "monitor"}}System</span>
+      <span data-mode="light">{{template "icon" "sun"}}Hell</span>
+      <span data-mode="dark">{{template "icon" "moon"}}Dunkel</span>
+    </button>
+    <span>angemeldet als <strong>{{.User}}</strong></span>
+    <span class="session" id="session-left" data-left="{{.SessionLeft}}" title="Ohne Aktivität endet die Sitzung nach 30 Minuten">Abmeldung um {{.SessionEnds}}</span>
+    <button type="button" class="link-light" id="session-extend" hidden>Verlängern</button>
+    <form method="post" action="/logout" class="inline" id="logout-form">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button type="submit" class="link-light">Abmelden</button>
+    </form>
+  </div>
+  {{end}}
+</header>
+{{if .User}}
+<div class="scope">Verwaltet werden nur maschinenweit installierte Programme aus der Quelle <span class="mono">winget</span>. Store-Apps und pro Nutzer installierte Programme sieht der Agent nicht.</div>
+<div class="shell">
+  <nav class="nav" aria-label="Hauptmenü">
+    <a href="/"{{if eq .Nav "overview"}} class="on" aria-current="page"{{end}}>Übersicht</a>
+    <a href="/pcs"{{if eq .Nav "pcs"}} class="on" aria-current="page"{{end}}>PCs</a>
+    <a href="/offene-updates"{{if eq .Nav "open"}} class="on" aria-current="page"{{end}}>Offene Updates</a>
+    <a href="/software"{{if eq .Nav "software"}} class="on" aria-current="page"{{end}}>Software</a>
+    <a href="/laeufe"{{if eq .Nav "runs"}} class="on" aria-current="page"{{end}}>Läufe und Berichte</a>
+    <a href="/sicherung"{{if eq .Nav "backup"}} class="on" aria-current="page"{{end}}>Sicherung</a>
+    <a href="/speicher"{{if eq .Nav "storage"}} class="on" aria-current="page"{{end}}>Speicher</a>
+    <a href="/einstellungen"{{if inSettings .Nav}} class="in"{{end}}>Einstellungen</a>
+    {{if inSettings .Nav}}<div class="subnav" role="group" aria-label="Einstellungen">
+      <a href="/einstellungen"{{if eq .Nav "settings"}} class="on" aria-current="page"{{end}}>Zeitpläne</a>
+      <a href="/einstellungen/sicherung"{{if eq .Nav "settings-backup"}} class="on" aria-current="page"{{end}}>Sicherungsvorgaben</a>
+      <a href="/ausnahmen"{{if eq .Nav "exclusions"}} class="on" aria-current="page"{{end}}>Ausnahmen</a>
+      <a href="/gruppen"{{if eq .Nav "groups"}} class="on" aria-current="page"{{end}}>Gruppen</a>
+      <a href="/tokens"{{if eq .Nav "tokens"}} class="on" aria-current="page"{{end}}>Beitritts-Tokens</a>
+      <a href="/einstellungen/webinterface"{{if eq .Nav "webui"}} class="on" aria-current="page"{{end}}>Webinterface</a>
+    </div>{{end}}
+    <a href="/update"{{if eq .Nav "update"}} class="on" aria-current="page"{{end}}>WinFleet-Updates</a>
+    <a href="/audit"{{if eq .Nav "audit"}} class="on" aria-current="page"{{end}}>Audit-Log</a>
+    <a href="/ueber"{{if eq .Nav "about"}} class="on" aria-current="page"{{end}}>Über WinFleet</a>
+    {{if .Version}}<span class="ver">Server <span class="mono">{{.Version}}</span></span>{{end}}
+  </nav>
+  {{/* ?-Knopf rechts auf Höhe der Überschrift, dort wo im offenen Panel
+       das X steht; offen ist er verborgen. */}}
+  {{if .Help}}<button type="button" class="iconbtn helpbtn" id="help-toggle" aria-controls="help-panel" aria-expanded="{{if .HelpOpen}}true{{else}}false{{end}}" title="Hilfe zu dieser Seite" aria-label="Hilfe zu dieser Seite"{{if .HelpOpen}} hidden{{end}}>{{template "icon" "help"}}</button>{{end}}
+  <main class="main"{{if .Refresh}} data-refresh="{{.Refresh}}"{{end}}>
+    {{if .Message}}<p class="note" role="status">{{.Message}}{{with .MessageLink}} <a href="{{.Href}}">{{.Text}}</a>{{end}}</p>{{end}}
+    {{if .Error}}<p class="alert" role="alert">{{.Error}}{{if not .Message}}{{with .MessageLink}} <a href="{{.Href}}">{{.Text}}</a>{{end}}{{end}}</p>{{end}}
+    {{template "content" .}}
+  </main>
+  {{with .Help}}
+  <aside class="help card" id="help-panel" aria-labelledby="help-title"{{if not $.HelpOpen}} hidden{{end}}>
+    <div class="helphead">
+      <h2 id="help-title" tabindex="-1">Hilfe: {{.Title}}</h2>
+      <button type="button" class="iconbtn" id="help-close" title="Hilfe schließen" aria-label="Hilfe schließen">{{template "icon" "close"}}</button>
+    </div>
+    {{if .Intro}}<p class="helpintro">{{.Intro}}</p>{{end}}
+    {{range .Sections}}<section>
+      {{if .Title}}<h3>{{.Title}}</h3>{{end}}
+      {{range .Text}}<p>{{.}}</p>{{end}}
+      {{if .Terms}}<dl>{{range .Terms}}<dt>{{.Term}}</dt><dd>{{.Text}}</dd>{{end}}</dl>{{end}}
+    </section>{{end}}
+  </aside>
+  {{end}}
+</div>
+{{/* Kopieren-Knopf, den ui.js an jeden Befehl (pre.cmd) hängt. */}}
+<template id="tpl-copy"><button type="button" class="iconbtn copybtn" title="Befehl kopieren" aria-label="Befehl kopieren"><span class="ic-copy">{{template "icon" "copy"}}</span><span class="ic-done">{{template "icon" "check"}}</span></button></template>
+<span class="sr" id="copy-status" role="status"></span>
+{{else}}
+<main class="narrow">
+  {{if .Message}}<p class="note" role="status">{{.Message}}</p>{{end}}
+  {{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
+  {{template "content" .}}
+</main>
+{{end}}
+</body>
+</html>

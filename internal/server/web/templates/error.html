@@ -1,0 +1,6 @@
+{{define "content"}}
+<section class="card pad">
+  <h1>{{.Title}}</h1>
+  <p>{{if .User}}<a href="/">Zur Übersicht</a>{{else}}<a href="/login">Zur Anmeldung</a>{{end}}</p>
+</section>
+{{end}}

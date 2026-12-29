@@ -1,0 +1,16 @@
+{{define "content"}}
+<div class="pagehead">
+  <h1>Webinterface</h1>
+  <p class="muted">Gilt für alle Konten und nur für diese Oberfläche. Der Wert geht nicht an die PCs.</p>
+</div>
+<section class="card pad" aria-labelledby="aktionen">
+  <h2 id="aktionen">Beendete Aktionen</h2>
+  <form method="post" action="/einstellungen/webinterface" class="inline-form">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="action_keep">Ohne Fehler in der Übersicht stehen lassen:</label>
+    <select id="action_keep" name="action_keep">{{range .Data.ActionKeepChoices}}<option value="{{.}}"{{if eq . $.Data.ActionKeep}} selected{{end}}>{{.}} Minuten</option>{{end}}</select>
+    <button type="submit" class="btn primary">Speichern</button>
+  </form>
+  <p class="muted small">Aktionen mit Fehlern bleiben stehen, bis jemand sie schließt.</p>
+</section>
+{{end}}

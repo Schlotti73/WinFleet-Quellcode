@@ -1,0 +1,12 @@
+{"packages":[
+{"id":"7zip.7zip","name":"7-Zip 26.05 (x64)","source":"winget","installed_version":"26.05.00.0","available_version":"26.06","update_available":true,"installer_type":"msi","installed_id":"ARP\\Machine\\X64\\{23170F69-40C1-2702-2605-000001000000}"},
+{"id":"Microsoft.AppInstaller","name":"App Installer","source":"winget","installed_version":"1.29.379.0","available_version":"1.29.380","update_available":true,"installer_type":"MSIX"},
+{"id":"Git.Git","name":"Git","source":"winget","installed_version":"2.56.1","available_version":"2.56.1","update_available":false,"installer_type":"exe; rm","installed_id":"ARP\\Machine\\X64\\Doppelt"},
+{"id":"Notepad++.Notepad++","name":"Notepad++ (64-bit x64)","source":"winget","installed_version":"8.9.1","available_version":"8.9.2","update_available":true,"installed_id":"ARP\\Machine\\X64\\Doppelt"},
+{"id":"ARP\\Machine\\X64\\{8A1B5C3D-0000-4F2E-9A11-123456789ABC}","name":"Prüfprogramm für Größenänderung – Bürosoftware €","source":"","installed_version":"Unknown","available_version":null,"update_available":false},
+{"id":"Contoso.Widget","name":"ウィジェット 試験版","source":"winget","installed_version":"ad 9.8.0","available_version":"ad 9.9.0","update_available":true},
+{"id":"Fabrikam.Tool","name":"Fabrikam\tTool\u0007","source":"winget","installed_version":"> 1.8.10","available_version":"2.0","update_available":true},
+{"id":"Bad..Id","name":"Kaputt","source":"winget","installed_version":"1.0","available_version":"2.0","update_available":true},
+{"id":"MSIX\\Microsoft.WindowsAppRuntime.1.6_6000.519.329.0_x64__8wekyb3d8bbwe","name":"Microsoft.WindowsAppRuntime.1.6","source":null,"installed_version":"6000.519.329.0","update_available":false},
+{"id":"","name":"ohne ID","source":"","installed_version":"1","update_available":false}
+]}

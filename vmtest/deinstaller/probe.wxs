@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kleines MSI für die Phase software in Test-B2Lauf.ps1 (E40). Nur für die Test-VM. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="WF-Probe MSI" Manufacturer="WF-Probe" Version="1.0.0"
+           UpgradeCode="7D0C6E2F-93B1-4A57-8C64-2F1B5E0A9D38" Scope="perMachine" Language="1031" Codepage="1252"
+           InstallerVersion="500" Compressed="yes">
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="PROBEROOT" Name="WinFleet-Probe">
+        <Directory Id="INSTALLFOLDER" Name="Msi" />
+      </Directory>
+    </StandardDirectory>
+    <Feature Id="Main">
+      <Component Directory="INSTALLFOLDER" Bitness="always64">
+        <File Source="$(var.File)" Name="probe.exe" KeyPath="yes" />
+      </Component>
+    </Feature>
+  </Package>
+</Wix>

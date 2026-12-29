@@ -1,0 +1,21 @@
+{{define "content"}}
+{{with .Data}}
+<div class="pagehead">
+  <h1>Über WinFleet</h1>
+  <p class="muted">{{.Tagline}}</p>
+</div>
+<section class="card pad" aria-labelledby="ver">
+  <h2 id="ver">Version</h2>
+  <p>Server <span class="mono">{{.Version}}</span>{{if .Channel}}, Kanal „{{.Channel}}“ (<a href="/update">WinFleet-Updates</a>){{end}}</p>
+  <p class="muted small">Alle Versionen mit Prüfwerten: <a href="{{.Releases}}" rel="noopener noreferrer" target="_blank">{{.Releases}}</a></p>
+</section>
+<section class="card pad" aria-labelledby="lic">
+  <h2 id="lic">Lizenz</h2>
+  <p>{{.License}}</p>
+  <p>Quellcode: <a href="{{.Source}}" rel="noopener noreferrer" target="_blank">{{.Source}}</a></p>
+  <details class="fold"><summary>Hinweise zur Nutzung</summary><pre class="lictext">{{.Hints}}</pre></details>
+  <details class="fold"><summary>Lizenztext (EUPL 1.2)</summary><pre class="lictext">{{.Full}}</pre></details>
+  <p class="muted small">{{.Notices}}</p>
+</section>
+{{end}}
+{{end}}

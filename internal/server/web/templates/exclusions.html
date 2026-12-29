@@ -1,0 +1,47 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+<div class="pagehead">
+  <h1>Ausnahmen</h1>
+  <p class="muted">Ausgenommene Pakete und Windows-Updates werden nicht installiert, auch nicht bei Wiederholungen. Die spezifischere Regel gewinnt: Eine Freigabe für einen PC hebt eine globale Ausnahme für ihn auf. Abgelaufene Regeln zählen nicht.</p>
+</div>
+
+<section class="card pad" aria-labelledby="new">
+  <h2 id="new">Neue Regel</h2>
+  <form method="post" action="/ausnahmen" class="grid-form">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    {{template "exclusionFields" .}}
+    <div><button type="submit" class="btn primary">{{template "icon" "plus"}}Anlegen</button></div>
+  </form>
+</section>
+
+<section class="card" aria-labelledby="list" id="regeln" data-live>
+  <div class="cardhead"><h2 id="list">Alle Regeln</h2></div>
+  {{if .Rules}}
+  <div class="scroll">
+    <table class="tbl">
+      <thead><tr><th>Ziel</th><th>Wirkung</th><th>Bereich</th><th>Grund</th><th>Bis</th><th>Angelegt</th><th></th></tr></thead>
+      <tbody>
+        {{range .Rules}}
+        <tr>
+          <td><span class="muted small">{{if eq .Kind "kb"}}Update{{else}}Paket{{end}}</span> <span class="mono">{{.Target}}</span></td>
+          <td>{{if eq .Action "allow"}}<span class="badge t-run">freigegeben</span>{{else}}<span class="badge t-off">ausgenommen</span>{{end}}</td>
+          <td><span class="src">{{.ScopeLabel}}</span></td>
+          <td class="small">{{.Reason}}</td>
+          <td class="nowrap">{{if .Until.IsZero}}unbefristet{{else}}{{localDate .Until}}{{if .Expired}} <span class="badge t-warn">abgelaufen</span>{{end}}{{end}}</td>
+          <td class="small nowrap">{{localTime .CreatedAt}} {{.CreatedBy}}</td>
+          <td class="right nowrap"><span class="acts">
+            <a href="/ausnahmen/{{.ID}}/bearbeiten" class="iconbtn" title="Bearbeiten" aria-label="Regel {{.Target}} bearbeiten">{{template "icon" "edit"}}</a>
+            <a href="/ausnahmen/{{.ID}}/loeschen" class="iconbtn danger" title="Löschen" aria-label="Regel {{.Target}} löschen">{{template "icon" "trash"}}</a>
+          </span></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="pad muted">Noch keine Ausnahmen.</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}

@@ -1,0 +1,34 @@
+{{/* Bausteine der Einstellungsformulare (settings_edit.html,
+     settings_backup.html). Alle erwarten eine fieldView. */}}
+
+{{/* Häkchen „erben“. Solange es sitzt, sperrt settings.js die Felder; title
+     bekommen sie aus data-hinweis. stand_ und geerbt_ sagen dem Server, was das Formular
+     beim Laden zeigte: Ein geänderter Wert mit angekreuztem Häkchen wird
+     abgewiesen statt still verworfen (settingsfields.go). */}}
+{{define "erben"}}<label class="check"><input type="checkbox" name="erben_{{.Key}}" value="1"{{if not .Own}} checked{{end}} data-erben="{{.Key}}" data-hinweis="{{.Hint}}"> {{.Word}}</label><input type="hidden" name="stand_{{.Key}}" value="{{.Stand}}"><input type="hidden" name="geerbt_{{.Key}}" value="{{.Inherited}}">{{end}}
+
+{{define "geerbt"}}Geerbt: {{.Parent.Value}} <span class="src">{{.Parent.Origin}}</span>{{end}}
+
+{{/* Bereiche darunter mit eigenem Wert: Dort gilt der Wert dieser Seite nicht. */}}
+{{define "abweichend"}}{{if .Deviations}}<p class="deviate small">Abweichend: {{range $i, $x := .Deviations}}{{if $i}}, {{end}}<a href="{{$x.Path}}">{{$x.Label}}</a> ({{$x.Value}}){{end}}{{if .More}} und <a href="{{.All}}">{{.More}} weitere</a>{{end}}</p>{{end}}{{end}}
+
+{{/* Fenster eines Bereichs; erwartet windowsArgs. */}}
+{{define "fenster"}}{{$k := .Key}}{{$f := .}}
+    {{range .Windows}}
+    {{$w := .}}
+    <fieldset class="window">
+      <legend>Fenster {{add .Index 1}}</legend>
+      <div class="days">
+        {{range $f.DayOrder}}<label class="check"><input type="checkbox" name="w{{$w.Index}}_tag" value="{{.}}"{{if index $w.Days .}} checked{{end}} data-key="{{$k}}" data-geerbt="{{if index $w.Geerbt.Days .}}1{{else}}0{{end}}"> {{index $f.DayNames .}}</label>{{end}}
+      </div>
+      <label>ab <input type="time" name="w{{.Index}}_beginn" value="{{.Start}}" data-key="{{$k}}" data-geerbt="{{.Geerbt.Start}}"></label>
+      <label>für
+        <select name="w{{.Index}}_dauer" data-key="{{$k}}" data-geerbt="{{.Geerbt.Minutes}}">{{range $f.Durations}}<option value="{{.}}"{{if eq . $w.Minutes}} selected{{end}}>{{duration .}}</option>{{end}}</select>
+      </label>
+    </fieldset>
+    {{end}}
+    <p class="muted small">Ein Fenster ohne Wochentag wird nicht gespeichert.</p>{{end}}
+
+{{/* Weg zurück: beim PC über den PC, sonst über die Zeitpläne. */}}
+{{define "settingsCrumbs"}}{{if eq .Scope "pc"}}<a href="/pcs">PCs</a> › <a href="{{.Back}}">{{.Agent.Hostname}}</a>{{else}}<a href="/einstellungen">Zeitpläne</a>{{end}}{{end}}
+{{define "settingsBack"}}{{if eq .Scope "pc"}}<a href="{{.Back}}" class="btn small-btn">Zurück zu {{.Agent.Hostname}}</a>{{end}}{{end}}

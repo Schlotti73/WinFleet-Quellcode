@@ -1,0 +1,98 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+<div class="pagehead row" id="sw-kopf" data-live>
+  <div>
+    <h1>Software</h1>
+    <p class="muted">Suchen, installieren, entfernen und Uninstall-Install. Nur Pakete aus der Quelle <span class="mono">winget</span>, maschinenweit.</p>
+  </div>
+  <div class="actions"><a href="/software/auftraege" class="btn">Aufträge{{if .Open}} ({{.Open}} offen){{end}}</a></div>
+</div>
+
+<div id="sw-fehlen" data-live>
+{{if .Alerts}}
+<section class="card danger-card" aria-labelledby="miss">
+  <div class="cardhead"><h2 id="miss">Programme, die fehlen</h2></div>
+  <div class="scroll">
+    <table class="tbl">
+      <thead><tr><th>PC</th><th>Programm</th><th>Was ist los</th><th>Seit</th><th></th></tr></thead>
+      <tbody>
+        {{range .Alerts}}
+        <tr>
+          <td><a href="/pcs/{{.AgentID}}" class="strong">{{.Hostname}}</a></td>
+          <td><a href="/software/paket/{{.PackageID}}">{{if .Name}}{{.Name}}{{else}}{{.PackageID}}{{end}}</a> <span class="mono muted small">{{.PackageID}}</span></td>
+          <td><span class="badge t-crit">fehlt</span> {{.Text}}{{if .Detail}}<div class="small muted">{{.Detail}}</div>{{end}}</td>
+          <td class="nowrap muted">{{ago .CreatedAt}}</td>
+          <td class="right">
+            <form method="post" action="/software/hinweise/{{.ID}}/erledigt" class="inline">
+              <input type="hidden" name="csrf" value="{{$csrf}}">
+              <button type="submit" class="btn small-btn">{{template "icon" "check"}}Erledigt</button>
+            </form>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="cardfoot muted small">Ein Hinweis verschwindet von selbst, sobald ein neues Inventar das Programm wieder zeigt. Neu installieren über die Paketseite.</p>
+</section>
+{{end}}
+</div>
+
+<section class="card pad" aria-labelledby="search">
+  <h2 id="search">In winget suchen</h2>
+  <form method="post" action="/software/suche" class="inline-form" role="search">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <label for="sq" class="sr">Suchbegriff</label>
+    <input id="sq" name="q" type="search" maxlength="100" required placeholder="z. B. 7-Zip, Notepad++, Firefox">
+    <button type="submit" class="btn primary">Suchen</button>
+  </form>
+  <p class="hint">{{if .Searcher}}Die Suche läuft live über einen eingeschalteten PC, derzeit {{.Searcher}}. Das dauert meist 10 bis 30 Sekunden.{{else}}<span class="badge t-warn">Kein PC eingeschaltet</span> Die Suche braucht einen eingeschalteten PC mit Agent ab 0.7.0.{{end}}</p>
+</section>
+
+{{if .Flags}}
+<section class="card" aria-labelledby="flags">
+  <div class="cardhead"><h2 id="flags">Freigegeben für automatisches Uninstall-Install</h2></div>
+  <table class="tbl">
+    <thead><tr><th>Paket</th><th>Notiz</th><th>Seit</th><th>Von</th></tr></thead>
+    <tbody>
+      {{range .Flags}}<tr><td><a href="/software/paket/{{.PackageID}}" class="mono">{{.PackageID}}</a></td><td>{{.Note}}</td><td class="nowrap">{{localTime .UpdatedAt}}</td><td>{{.UpdatedBy}}</td></tr>{{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}
+
+<section class="card" aria-labelledby="fleet">
+  <div class="cardhead row">
+    <h2 id="fleet">Installiert auf den PCs</h2>
+    <form method="get" action="/software" class="filters" role="search">
+      <label for="q">Filtern</label>
+      <input id="q" name="q" type="search" value="{{.Query}}" maxlength="100" placeholder="Name oder Paket-ID">
+      <button type="submit" class="btn">Filtern</button>
+    </form>
+  </div>
+  <div id="sw-pakete" data-live>
+  {{if .Packages}}
+  <div class="scroll">
+    <table class="tbl">
+      <thead><tr><th>Programm</th><th>Paket-ID</th><th>PCs</th><th>mit Update</th></tr></thead>
+      <tbody>
+        {{range .Packages}}
+        <tr>
+          <td><a href="/software/paket/{{.ID}}" class="strong">{{if .Name}}{{.Name}}{{else}}{{.ID}}{{end}}</a></td>
+          <td class="mono wrap">{{.ID}}</td>
+          <td>{{.PCs}}</td>
+          <td>{{if .Updates}}<span class="badge t-warn">{{.Updates}}</span>{{else}}<span class="muted">–</span>{{end}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{if .More}}<p class="cardfoot muted small">Nur die ersten 300 Pakete. Bitte filtern.</p>{{end}}
+  {{else}}
+  <p class="pad muted">{{if .Query}}Kein Paket passt zum Filter.{{else}}Noch kein Inventar mit Paketen aus winget.{{end}}</p>
+  {{end}}
+  </div>
+</section>
+{{end}}
+{{end}}

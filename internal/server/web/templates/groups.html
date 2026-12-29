@@ -1,0 +1,33 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+<div class="pagehead"><h1>Gruppen</h1><p class="muted">Ein PC gehört zu höchstens einer Gruppe. Zeitpläne, Einstellungen und Ausnahmen je Gruppe folgen.</p></div>
+<section class="card pad" aria-labelledby="new">
+  <h2 id="new">Neue Gruppe</h2>
+  <form method="post" action="/gruppen" class="inline-form">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <label for="name">Name</label>
+    <input id="name" name="name" type="text" required maxlength="60">
+    <button type="submit" class="btn primary">Anlegen</button>
+  </form>
+</section>
+<section class="card" aria-labelledby="list" id="gruppen" data-live>
+  <div class="cardhead"><h2 id="list">Alle Gruppen</h2></div>
+  {{if .Data}}
+  <table class="tbl">
+    <thead><tr><th>Name</th><th>PCs</th><th>Angelegt</th><th></th></tr></thead>
+    <tbody>
+      {{range .Data}}
+      <tr>
+        <td class="strong"><a href="/pcs?gruppe={{.ID}}">{{.Name}}</a></td>
+        <td>{{.Members}}</td>
+        <td>{{localTime .Created}}</td>
+        <td class="right"><a href="/gruppen/{{.ID}}/loeschen" class="iconbtn danger" title="Löschen" aria-label="Gruppe {{.Name}} löschen">{{template "icon" "trash"}}</a></td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="pad muted">Noch keine Gruppen.</p>
+  {{end}}
+</section>
+{{end}}

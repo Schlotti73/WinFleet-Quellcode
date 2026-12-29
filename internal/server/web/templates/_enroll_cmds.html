@@ -1,0 +1,15 @@
+{{/* Beitrittsbefehle für ein Token; Daten: enrollCmd. Dieselbe Vorlage
+     dient dem frischen Token und der Vorlage mit Platzhalter, damit beide
+     Befehle gleich bleiben. Der Befehl sucht das MSI im aktuellen Ordner
+     und in Downloads, damit niemand vorher cd tippen muss (H4); Pfade in
+     Anführungszeichen, weil Start-Process sie sonst an Leerzeichen trennt. */}}
+{{define "enrollCmds"}}{{$f := "winfleet-agent-<Version>.msi"}}{{if .File}}{{$f = .File}}{{end}}<pre class="mono cmd">$msi = Get-ChildItem -Path ., "$env:USERPROFILE\Downloads" -Filter '{{$f}}' -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $msi) { throw '{{$f}} nicht gefunden. Die Datei in den Ordner Downloads legen oder PowerShell in ihrem Ordner öffnen.' }
+$p = Start-Process msiexec -Wait -PassThru -ArgumentList @(
+  '/i', "`"$($msi.FullName)`"",
+  'SERVER={{if .AgentURL}}{{.AgentURL}}{{else}}https://&lt;server&gt;:8443{{end}}', 'CAFP={{if .Fingerprint}}{{.Fingerprint}}{{else}}&lt;SHA-256 der CA&gt;{{end}}', 'TOKEN={{.Token}}',
+  '/qn', '/l*v', "`"$env:TEMP\winfleet-msi.log`"")
+$p.ExitCode   # 0 = gelungen; bei 1603 nennen die Zeilen mit „WinFleet:“ im Log den Grund</pre>
+<p class="muted small">Oder bei schon installiertem Agent in PowerShell:</p>
+<pre class="mono cmd">$env:WINFLEET_TOKEN = '{{.Token}}'
+&amp; "$env:ProgramFiles\WinFleet\winfleet-agent.exe" enroll -server {{if .AgentURL}}{{.AgentURL}}{{else}}https://&lt;server&gt;:8443{{end}} -fingerprint {{if .Fingerprint}}{{.Fingerprint}}{{else}}&lt;SHA-256 der CA&gt;{{end}}</pre>{{end}}

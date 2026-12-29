@@ -1,0 +1,151 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+<div class="pagehead row">
+  <div>
+    <h1>{{if .Full}}Übersicht{{else}}PCs{{end}}</h1>
+    <p class="muted">{{len .PCs}} PCs{{if .Newest}} · neuester Agent {{.Newest}}{{end}}</p>
+  </div>
+  <div class="actions">
+    {{if and .Full .PCs}}
+    <a href="/pcs/alle/windows-update" class="btn" title="Bestätigung mit allen betroffenen PCs folgt">{{template "icon" "play"}}Windows Update auf allen PCs …</a>
+    <a href="/pcs/alle/defender" class="btn" title="Bestätigung mit allen betroffenen PCs folgt">{{template "icon" "play"}}Defender auf allen PCs aktualisieren …</a>
+    {{end}}
+    <a href="/tokens" class="btn">Beitritts-Token erstellen</a>
+  </div>
+</div>
+
+{{if .Full}}
+{{with .Update}}
+{{if .Status.Available}}<p class="note" role="status"><strong>WinFleet {{.Status.Available.Version}} ist verfügbar</strong> ({{.Contents}}), heruntergeladen und geprüft. <a href="/update">Ansehen und installieren</a></p>{{end}}
+{{with .Status.Warning}}<p class="alert" role="alert">{{.}} <a href="/update">WinFleet-Updates</a></p>{{end}}
+{{with .Swap}}{{if eq .Phase "zurueck"}}<p class="alert" role="alert">Das letzte Server-Update ({{.From}} → {{.To}}) ist gescheitert; der Server ist zurückgesprungen. <a href="/update">Einzelheiten</a></p>{{end}}{{end}}
+{{end}}
+<div class="stack" id="kacheln" data-live>
+{{with .Maint}}{{template "maintNote" .}}{{end}}
+<div class="tiles">
+  {{range .Tiles}}
+  {{if .Href}}<a class="card tile" href="{{.Href}}">{{else}}<div class="card tile">{{end}}<div class="tlabel">{{.Label}}</div><div class="tvalue">{{.Value}}</div><div class="muted small">{{.Sub}}</div>{{if .Href}}</a>{{else}}</div>{{end}}
+  {{end}}
+</div>
+</div>
+
+<section class="card" aria-labelledby="att" id="aufmerksamkeit" data-live>
+  <div class="cardhead row"><h2 id="att">Braucht Aufmerksamkeit</h2><span class="muted small">dringendste zuerst</span></div>
+  {{if .Attention}}
+  <div class="scroll">
+    <table class="tbl">
+      <thead><tr><th>Art</th><th>PC</th><th>Was ist los</th><th>Seit</th></tr></thead>
+      <tbody>
+        {{range .Attention}}
+        <tr>
+          <td><span class="badge {{.Tone}}">{{.Kind}}</span></td>
+          <td>{{if .ID}}<a href="/pcs/{{.ID}}" class="strong">{{.PC}}</a>{{else}}<span class="strong">{{.PC}}</span>{{end}}</td>
+          <td>{{.Text}}{{if .Code}} <span class="mono muted">{{.Code}}</span>{{end}}{{if .Href}} · <a href="{{.Href}}">{{.Link}}</a>{{end}}{{if .Cmd}}<pre class="mono cmd cmd-small">{{.Cmd}}</pre>{{end}}</td>
+          <td class="nowrap muted">{{if .Since.IsZero}}–{{else}}{{ago .Since}}{{end}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="pad muted">Nichts offen.</p>
+  {{end}}
+</section>
+
+<div id="sicherungen" data-live>
+  {{if .Backups}}
+  <section class="card" aria-labelledby="bakrun">
+    <div class="cardhead row"><h2 id="bakrun">Laufende Sicherungen</h2><a href="/sicherung" class="small">alle Sicherungen</a></div>
+    <ul class="batches">
+      {{range .Backups}}<li>{{template "backupProgress" .}}</li>{{end}}
+    </ul>
+  </section>
+  {{end}}
+</div>
+
+<div id="aktionen" data-live>
+  {{if .Batches}}
+  <section class="card" aria-labelledby="act">
+    <div class="cardhead row"><h2 id="act">Aktionen</h2><span class="muted small">laufende, gerade beendete und solche mit Fehlern</span></div>
+    {{template "batches" (batchArgs .Batches $.CSRF "/")}}
+  </section>
+  {{end}}
+</div>
+{{end}}
+
+<section class="card" aria-labelledby="pcs-title" id="pcs">
+  <div class="cardhead row">
+    <h2 id="pcs-title">Alle PCs</h2>
+    <form method="get" action="{{if .Full}}/{{else}}/pcs{{end}}" class="filters" role="search">
+      <label for="q">Suchen</label>
+      <input id="q" name="q" type="search" value="{{.Query}}" placeholder="Name, ID, Gruppe" maxlength="100">
+      <label for="gruppe">Gruppe</label>
+      <select id="gruppe" name="gruppe">
+        <option value="0">Alle</option>
+        <option value="-1"{{if eq .GroupID -1}} selected{{end}}>Ohne Gruppe</option>
+        {{$gid := .GroupID}}
+        {{range .Groups}}<option value="{{.ID}}"{{if eq .ID $gid}} selected{{end}}>{{.Name}}</option>{{end}}
+      </select>
+      <label class="check"><input type="checkbox" name="probleme" value="1"{{if .Only}} checked{{end}}> nur mit Hinweisen</label>
+      <label class="check"><input type="checkbox" name="offen" value="1"{{if .Open}} checked{{end}}> nur mit offenen Updates</label>
+      <label class="check"><input type="checkbox" name="gesperrte" value="1"{{if .Revoked}} checked{{end}}> gesperrte anzeigen</label>
+      <button type="submit" class="btn">Filtern</button>
+    </form>
+  </div>
+  <div id="pcs-liste" data-live>
+  {{if .Shown}}
+  <form method="post" action="/pcs/gruppe">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <input type="hidden" name="zurueck" value="{{if .Full}}/{{else}}/pcs{{end}}">
+    <div class="scroll">
+      <table class="tbl">
+        <thead><tr><th><input type="checkbox" data-select-all hidden title="Alle angezeigten PCs markieren" aria-label="Alle angezeigten PCs markieren"><span class="sr">Auswahl</span></th><th>PC</th><th>Gruppe</th><th>Zustand</th><th>Windows-Updates</th><th>Programm-Updates</th><th>Letzter Lauf</th><th>Letzter Kontakt</th><th>Agent</th></tr></thead>
+        <tbody>
+          {{range .Shown}}
+          <tr id="pcrow-{{.ID}}" data-live>
+            <td><input type="checkbox" name="id" value="{{.ID}}" aria-label="{{.Hostname}} auswählen"></td>
+            <td><a href="/pcs/{{.ID}}" class="strong">{{.Hostname}}</a></td>
+            <td>{{if .Group}}{{.Group}}{{else}}<span class="muted">–</span>{{end}}</td>
+            <td><span class="badge {{.Tone}}">{{.State}}</span></td>
+            <td>{{if .WindowsKnown}}<a href="/pcs/{{.ID}}#windows-update">{{.Windows}}</a>{{if .WindowsExcl}} <span class="muted small">+{{.WindowsExcl}} ausgenommen</span>{{end}}{{else}}<span class="muted" title="Noch keine Suche gemeldet; der Agent sucht ab 0.10.0 täglich">–</span>{{end}}</td>
+            <td>{{if .InventoryAt.IsZero}}<span class="muted" title="Noch kein Inventar gemeldet">–</span>{{else}}<a href="/pcs/{{.ID}}#inv">{{.Updates}}</a>{{end}}{{if .Excluded}} <span class="muted small">+{{.Excluded}} ausgenommen</span>{{end}}{{if .NotUpdatable}} <span class="muted small">+{{.NotUpdatable}} nicht aktualisierbar</span>{{end}}</td>
+            <td>{{if .LastRun}}{{if .LastRunID}}<a href="/laeufe/{{.LastRunID}}" class="badge-link">{{end}}<span class="badge {{.LastRunTone}}">{{.LastRun}}</span>{{if .LastRunID}}</a>{{end}}{{else}}<span class="muted">–</span>{{end}}</td>
+            <td class="muted nowrap">{{ago .LastSeen}}</td>
+            <td class="mono">{{.AgentVersion}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    <div class="cardfoot row">
+      <span class="row-tight">
+        <span class="muted small">{{len .Shown}} von {{len .PCs}} PCs</span>
+        <button type="submit" class="btn primary" formaction="/pcs/ausfuehren">{{template "icon" "play"}}Markierte jetzt ausführen …</button>
+      </span>
+      {{if .Groups}}
+      <span class="inline-form">
+        <label for="zuweisen">Markierte PCs</label>
+        <select id="zuweisen" name="gruppe">
+          {{range .Groups}}<option value="{{.ID}}">in „{{.Name}}“</option>{{end}}
+          <option value="0">aus jeder Gruppe nehmen</option>
+        </select>
+        <button type="submit" class="btn">Zuweisen</button>
+      </span>
+      {{else}}
+      <span class="muted small"><a href="/gruppen">Gruppen anlegen</a>, um PCs zuzuordnen.</span>
+      {{end}}
+    </div>
+  </form>
+  {{else if .PCs}}
+  <p class="pad muted">Kein PC passt zum Filter.</p>
+  {{else}}
+  <p class="pad muted">Noch kein PC beigetreten. Ein Token gibt es unter <a href="/tokens">Beitritts-Tokens</a>.</p>
+  {{end}}
+  {{if .Hidden}}
+  <p class="cardfoot small muted">{{.Hidden}} gesperrte{{if eq .Hidden 1}}r PC{{else}} PCs{{end}} ausgeblendet. <a href="{{if .Full}}/{{else}}/pcs{{end}}?gesperrte=1#pcs">Anzeigen</a></p>
+  {{end}}
+  </div>
+</section>
+{{end}}
+{{end}}

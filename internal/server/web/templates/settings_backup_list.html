@@ -1,0 +1,24 @@
+{{define "content"}}
+<div class="pagehead">
+  <div class="row"><h1>Sicherungsvorgaben</h1><a href="/sicherung" class="btn small-btn">Zustand der Sicherungen</a></div>
+  <p class="muted">Ob, wann und was die PCs sichern und wie lange die Stände bleiben, je Bereich. Es gilt die spezifischste Einstellung: PC vor Gruppe vor global. Leere Felder erben; nur Ausschlüsse kommen zusammen. Ohne eingeschaltete Sicherung sichert ein PC nichts.</p>
+</div>
+<section class="card" id="bereiche" data-live>
+  <div class="scroll">
+    <table class="tbl">
+      <thead><tr><th>Bereich</th><th>PCs</th><th>Sicherung</th><th>Sicherungsfenster</th><th>Eigene Ausschlüsse</th><th>Aufbewahrung</th><th>Überfällig</th><th>Weitere Werte</th><th></th></tr></thead>
+      <tbody>
+        {{range .Data}}
+        <tr>
+          <td class="strong"><a href="{{.Path}}">{{.Label}}</a></td>
+          <td>{{.Members}}</td>
+          {{range $i, $c := .Cells}}<td class="small">{{if $c}}{{$c}}{{else if or (eq $i 2) (eq $i 5)}}<span class="muted">keine</span>{{else}}<span class="muted">erbt</span>{{end}}</td>{{else}}<td colspan="6" class="muted small">erbt alles</td>{{end}}
+          <td class="right"><a href="{{.Path}}" class="iconbtn" title="Bearbeiten" aria-label="Sicherung für {{.Label}} bearbeiten">{{template "icon" "edit"}}</a></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  <div class="cardfoot muted small">Vorgaben für einen einzelnen PC: auf seiner Seite im Abschnitt Sicherung „Einstellen“.</div>
+</section>
+{{end}}
