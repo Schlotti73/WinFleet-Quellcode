@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// LICENSE.txt im Quellcode und in WinFleet-Releases ist die reine EUPL, damit
-// GitHub sie erkennt.
+// LICENSE.txt im Quellcode und in WinFleet-Releases ist die reine EUPL. GitHub
+// erkennt den deutschen Text nicht und zeigt nur „View license“.
 func TestLicenseCopies(t *testing.T) {
 	root := filepath.Join("..", "..")
 	for _, p := range []string{"LICENSE.txt", filepath.Join("tools", "release", "repo", "LICENSE.txt")} {
