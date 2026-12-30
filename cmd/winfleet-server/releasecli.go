@@ -69,6 +69,10 @@ func releaseImport(args []string) error {
 	if *skip {
 		fmt.Fprintln(os.Stderr, "ACHTUNG: Import ohne Prüfung. Nur für VM-Proben; die Agents prüfen trotzdem selbst.")
 	}
+	// Vor der Sperre, denn die legt einen Ordner an.
+	if err := checkDataDir(*data); err != nil {
+		return err
+	}
 	// Nicht zugleich mit einer Installation oder dem Aufräumen des Dienstes.
 	unlock, err := lockInstall(*data)
 	if err != nil {

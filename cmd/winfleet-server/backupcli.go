@@ -35,9 +35,8 @@ func backupCmd(args []string) error {
 	if *out == "" {
 		return errors.New("-out fehlt")
 	}
-	// Nichts anlegen: In einem falschen Ordner entstünde sonst eine neue CA.
-	if !fileExists(filepath.Join(*data, "ca", "ca.key")) || !fileExists(filepath.Join(*data, "winfleet.db")) {
-		return fmt.Errorf("%s ist kein Datenordner eines Servers (ca\\ca.key oder winfleet.db fehlt)", *data)
+	if err := checkDataDir(*data); err != nil {
+		return err
 	}
 	if err := backuprepo.CheckWfbakTarget(*data, filepath.Dir(*out)); err != nil {
 		return err
@@ -51,7 +50,7 @@ func backupCmd(args []string) error {
 		return err
 	}
 	defer st.Close()
-	c, err := ca.LoadOrCreate(filepath.Join(*data, "ca"))
+	c, err := loadCA(*data)
 	if err != nil {
 		return err
 	}
@@ -137,14 +136,19 @@ func backupPassCmd(args []string) error {
 	flags := flag.NewFlagSet("backup-passphrase", flag.ExitOnError)
 	data := dataFlag(flags)
 	flags.Parse(args)
-	if err := datadir.Protect(*data); err != nil {
+	if err := requireDataDir(*data); err != nil {
 		return err
 	}
 	pass, err := promptPassphrase(true)
 	if err != nil {
 		return err
 	}
-	p := filepath.Join(*data, passFile)
+	return savePassphrase(*data, pass)
+}
+
+// savePassphrase legt die Passphrase für die tägliche .wfbak ab.
+func savePassphrase(data string, pass []byte) error {
+	p := filepath.Join(data, passFile)
 	if err := os.WriteFile(p, pass, 0o600); err != nil {
 		return err
 	}
@@ -162,19 +166,40 @@ func restoreCmd(args []string) error {
 	if *in == "" {
 		return errors.New("-in fehlt")
 	}
-	created := false
-	if _, err := os.Stat(*data); errors.Is(err, os.ErrNotExist) {
-		created = true
-	} else if entries, err := os.ReadDir(*data); err != nil {
+	if _, err := emptyDataDir(*data); err != nil {
 		return err
-	} else if len(entries) > 0 {
-		return fmt.Errorf("%s ist nicht leer; nur in einen leeren Ordner wiederherstellen", *data)
 	}
 	pass, err := backupPassphrase("", *pf, false)
 	if err != nil {
 		return err
 	}
-	f, err := os.Open(*in)
+	return restoreData(*data, *in, pass)
+}
+
+// emptyDataDir verlangt einen leeren oder noch nicht vorhandenen Ordner.
+func emptyDataDir(data string) (missing bool, err error) {
+	entries, err := os.ReadDir(data)
+	if errors.Is(err, os.ErrNotExist) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if len(entries) > 0 {
+		return false, fmt.Errorf("%s ist nicht leer; nur in einen leeren Ordner wiederherstellen", data)
+	}
+	return false, nil
+}
+
+// restoreData stellt die Sicherung in nach data wieder her, einen leeren
+// oder noch nicht vorhandenen Ordner. Bei einem Fehler bleibt nichts zurück.
+func restoreData(data, in string, pass []byte) error {
+	// Zuerst: Nach einem Fehler räumt cleanup den Ordner leer.
+	missing, err := emptyDataDir(data)
+	if err != nil {
+		return err
+	}
+	f, err := os.Open(in)
 	if err != nil {
 		return err
 	}
@@ -184,36 +209,36 @@ func restoreCmd(args []string) error {
 		return err
 	}
 	// Erst schützen, dann schreiben: Die Dateien erben die Rechte.
-	if err := datadir.Protect(*data); err != nil {
+	if err := datadir.Protect(data); err != nil {
 		return err
 	}
 	ok := false
 	defer func() {
 		if !ok {
-			cleanup(*data, created)
+			cleanup(data, missing)
 		}
 	}()
-	m, err := backup.Restore(r, *data)
+	m, err := backup.Restore(r, data)
 	if err != nil {
 		return err
 	}
 	// Alles laden, was der Server beim Start lädt.
-	c, err := ca.LoadOrCreate(filepath.Join(*data, "ca"))
+	c, err := ca.LoadOrCreate(filepath.Join(data, "ca"))
 	if err != nil {
 		return fmt.Errorf("CA aus der Sicherung: %w", err)
 	}
-	if _, err := auth.LoadOrCreateKey(filepath.Join(*data, auth.KeyFile)); err != nil {
+	if _, err := auth.LoadOrCreateKey(filepath.Join(data, auth.KeyFile)); err != nil {
 		return fmt.Errorf("TOTP-Schlüssel aus der Sicherung: %w", err)
 	}
 	// Die Datenbank ist danach wieder zu; sonst ließe Windows beim Aufräumen
 	// nach einem Fehler die Dateien nicht löschen.
-	agents, users, err := checkRestoredStore(*data, *in, m)
+	agents, users, err := checkRestoredStore(data, in, m)
 	if err != nil {
 		return err
 	}
 	ok = true
 	fmt.Printf("Wiederhergestellt nach %s\n  Sicherung vom  %s (Server %s), %d Dateien\n  Agents         %d\n  Konten         %d\n  CA-Fingerabdruck %s\n",
-		*data, m.Created.Local().Format("2006-01-02 15:04"), m.ServerVersion, len(m.Files), agents, users, c.Fingerprint())
+		data, m.Created.Local().Format("2006-01-02 15:04"), m.ServerVersion, len(m.Files), agents, users, c.Fingerprint())
 	fmt.Println("Den Fingerabdruck mit dem bisherigen vergleichen. Der Server muss unter demselben Namen erreichbar sein wie vorher,")
 	fmt.Println("denn die Agents verbinden sich mit der Adresse aus ihrem Beitritt. Für geplante Sicherungen backup-passphrase erneut setzen.")
 	return nil

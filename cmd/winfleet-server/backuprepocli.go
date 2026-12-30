@@ -65,8 +65,8 @@ func backupRepoCmd(args []string) error {
 }
 
 func requireDataDir(data string) error {
-	if !fileExists(filepath.Join(data, "ca", "ca.key")) || !fileExists(filepath.Join(data, "winfleet.db")) {
-		return fmt.Errorf("%s ist kein Datenordner eines Servers (ca\\ca.key oder winfleet.db fehlt)", data)
+	if err := checkDataDir(data); err != nil {
+		return err
 	}
 	return datadir.Protect(data)
 }

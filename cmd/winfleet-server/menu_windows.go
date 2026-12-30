@@ -25,7 +25,6 @@ import (
 	"github.com/Schlotti73/WinFleet/internal/console"
 	"github.com/Schlotti73/WinFleet/internal/release"
 	"github.com/Schlotti73/WinFleet/internal/server/backuprepo"
-	"github.com/Schlotti73/WinFleet/internal/server/ca"
 	"github.com/Schlotti73/WinFleet/internal/server/store"
 	"github.com/Schlotti73/WinFleet/internal/server/update"
 )
@@ -66,9 +65,25 @@ func menuCmd(args []string) error {
 			c.Pause()
 			return nil
 		}
+		// Das Menü gleich aus der eingerichteten Programmdatei zeigen: Diese
+		// hier liegt im Paketordner, könnte keine Updates übernehmen und
+		// warnte deshalb direkt nach der Einrichtung (foreignBinary).
+		if svc, foreign := foreignBinary(); foreign && runChild(svc, "menu") == nil {
+			return nil
+		}
 	}
 	serverMenu(c, o).Run()
 	return nil
+}
+
+// serviceDataDir ist der Datenordner des eingerichteten Dienstes, sonst leer
+// (kein Dienst oder keine Administratorrechte).
+func serviceDataDir() string {
+	o, ok, err := installedService()
+	if err != nil || !ok {
+		return ""
+	}
+	return o.data
 }
 
 // installedService liest die Optionen des eingerichteten Dienstes.
@@ -173,7 +188,7 @@ func serverMenu(c *console.IO, o serveOpts) *console.Menu {
 				return invite([]string{"-data", data, "-url", webURL(firstName(o), o.webAddr)})
 			}},
 			{Group: txtGrpAccount, Label: txtUserLock, Run: func() error { return menuUserLock(c, data) }},
-			{Group: txtGrpBackup, Label: txtBakSetup, Run: func() error { return menuBackupSetup(c, data) }},
+			{Group: txtGrpBackup, Label: txtBakSetup, Run: func() error { return menuBackupSetup(c, data, nil) }},
 			{Group: txtGrpBackup, Label: txtBakNow, Run: func() error { return menuBackupNow(c, data) }},
 			{Group: txtGrpBackup, Label: txtBakRestore, Run: func() error { return menuRestore(c, data) }},
 			{Group: txtGrpRun, Label: txtHealth, Run: func() error {
@@ -231,13 +246,19 @@ func menuUserLock(c *console.IO, data string) error {
 	return userCmd(args)
 }
 
-func menuBackupSetup(c *console.IO, data string) error {
+// menuBackupSetup richtet Passphrase und Ziel der täglichen Sicherung ein.
+// used ist die Passphrase einer eben wiederhergestellten Sicherung, sonst nil.
+func menuBackupSetup(c *console.IO, data string, used []byte) error {
 	c.Printf("Die Sicherung des Servers (.wfbak) enthält CA, Schlüssel und Datenbank, verschlüsselt mit einer Passphrase.\nOhne Passphrase lässt sie sich nicht wiederherstellen: zusätzlich im Passwortmanager ablegen.\n\n")
 	if _, err := os.Stat(filepath.Join(data, passFile)); err == nil {
 		if c.Confirm("Eine Passphrase ist schon gespeichert. Neue festlegen?") {
 			if err := backupPassCmd([]string{"-data", data}); err != nil {
 				return err
 			}
+		}
+	} else if used != nil && c.Confirm("Dieselbe Passphrase wie für die eben wiederhergestellte Sicherung verwenden?") {
+		if err := savePassphrase(data, used); err != nil {
+			return err
 		}
 	} else if err := backupPassCmd([]string{"-data", data}); err != nil {
 		return err
@@ -275,6 +296,11 @@ func menuRestore(c *console.IO, data string) error {
 	if !c.Word("Zum Fortfahren WIEDERHERSTELLEN eingeben:", "WIEDERHERSTELLEN") {
 		return console.ErrAbort
 	}
+	// Vor dem Stoppen: Ein Tippfehler soll den Dienst nicht anhalten.
+	pass, _, err := openBackup(c, in, func() ([]byte, error) { return promptPassphrase(false) })
+	if err != nil {
+		return err
+	}
 	log := menuLog()
 	if err := stopService(log); err != nil {
 		return fmt.Errorf("Dienst stoppen: %w", err)
@@ -284,7 +310,7 @@ func menuRestore(c *console.IO, data string) error {
 		startService(log)
 		return fmt.Errorf("Datenordner umbenennen: %w", err)
 	}
-	if err := restoreCmd([]string{"-data", data, "-in", in}); err != nil {
+	if err := restoreData(data, in, pass); err != nil {
 		os.RemoveAll(data)
 		if rerr := os.Rename(old, data); rerr != nil {
 			return fmt.Errorf("%v; alter Ordner liegt unter %s: %v", err, old, rerr)
@@ -296,6 +322,9 @@ func menuRestore(c *console.IO, data string) error {
 		return err
 	}
 	c.Printf("\nWiederhergestellt. Der vorige Ordner liegt unter %s und kann gelöscht werden, wenn alles läuft.\n", old)
+	if c.Confirm("\n" + txtBakAgain) {
+		return menuBackupSetup(c, data, pass)
+	}
 	return nil
 }
 
@@ -325,7 +354,7 @@ func menuDiag(c *console.IO, o serveOpts) error {
 }
 
 func menuAddresses(c *console.IO, o serveOpts) error {
-	k, err := ca.LoadOrCreate(filepath.Join(o.data, "ca"))
+	k, err := loadCA(o.data)
 	if err != nil {
 		return err
 	}
@@ -379,18 +408,33 @@ func wizard(c *console.IO) error {
 		return err
 	}
 	restoreFrom := ""
+	var pass []byte
+	var old []string
 	if mode == 1 {
 		if restoreFrom, err = askPath(c, "Pfad zur Sicherung (.wfbak, auch hineinziehen)"); err != nil {
+			return err
+		}
+		if _, err := emptyDataDir(filepath.Join(os.Getenv("ProgramData"), "WinFleet", "data")); err != nil {
+			return err
+		}
+		if pass, old, err = openBackup(c, restoreFrom, func() ([]byte, error) { return promptPassphrase(false) }); err != nil {
 			return err
 		}
 	}
 
 	host, _ := os.Hostname()
 	names := suggestNames(host, machineDomain(), localIPv4())
+	if len(old) > 0 {
+		names = namesAfterMove(old, host, localIPv4())
+	}
 	c.Printf("\nUnter diesen Namen erreichen PCs und Admins den Server. Der ERSTE Name ist wichtig: Die PCs merken\n" +
 		"ihn sich dauerhaft. Am besten ein eigener Name (Alias) wie winfleet.firma.lan, den die IT im DNS auf\n" +
 		"diesen Rechner zeigen lässt; zieht der Server später um, zeigt nur der Alias woandershin.\n" +
 		"Ohne Alias den Rechnernamen nehmen. IP-Adressen dürfen dabei sein, aber nicht als erster Name.\n\n")
+	if len(old) > 0 {
+		c.Printf("Aus der Sicherung: Der alte Server hieß zuerst „%s“. Unter diesem Namen suchen ihn die PCs. Er muss\n"+
+			"erhalten bleiben und im Netz (DNS) auf diesen Rechner zeigen.\n\n", old[0])
+	}
 	var list []string
 	for {
 		s, err := c.Ask("Namen, durch Komma getrennt", strings.Join(names, ","))
@@ -399,6 +443,9 @@ func wizard(c *console.IO) error {
 		}
 		if list, err = checkNames(s); err != nil {
 			c.Printf("%v\n", err)
+			continue
+		}
+		if len(old) > 0 && !contains(list, old[0]) && !c.Confirm(fmt.Sprintf("„%s“ fehlt. PCs, die den Server unter diesem Namen kennen, finden ihn dann nicht mehr. Wirklich weglassen?", old[0])) {
 			continue
 		}
 		if net.ParseIP(list[0]) != nil && !c.Confirm("Der erste Name ist eine IP-Adresse. Wirklich so?") {
@@ -437,7 +484,7 @@ func wizard(c *console.IO) error {
 
 	if restoreFrom != "" {
 		c.Printf("\n   Sicherung wiederherstellen nach %s\n", data)
-		if err := runChild(exe, "restore", "-data", data, "-in", restoreFrom); err != nil {
+		if err := restoreData(data, restoreFrom, pass); err != nil {
 			return err
 		}
 	}
@@ -504,8 +551,12 @@ func wizard(c *console.IO) error {
 			c.Printf("%v\n", err)
 		}
 	}
-	if restoreFrom == "" && c.Confirm("\nJetzt die Sicherung des Servers einrichten (empfohlen)?") {
-		if err := menuBackupSetup(c, data); err != nil {
+	ask := "Jetzt die Sicherung des Servers einrichten (empfohlen)?"
+	if restoreFrom != "" {
+		ask = txtBakAgain
+	}
+	if c.Confirm("\n" + ask) {
+		if err := menuBackupSetup(c, data, pass); err != nil {
 			c.Printf("%v\n", err)
 		}
 	}
@@ -544,11 +595,17 @@ func waitStarted(data string, since time.Time, timeout time.Duration) error {
 	return errors.New("der Dienst hat sich nicht bereit gemeldet")
 }
 
-// runChild startet das Programm mit Ein- und Ausgabe dieser Konsole.
+// runChild startet das Programm mit Ein- und Ausgabe dieser Konsole. Den
+// Grund eines Fehlers hat es dann selbst schon ausgegeben.
 func runChild(exe string, args ...string) error {
 	cmd := exec.Command(exe, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	return cmd.Run()
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return fmt.Errorf("Schritt „%s“ ist gescheitert, der Grund steht direkt darüber", args[0])
+	}
+	return err
 }
 
 // machineDomain liest die DNS-Domäne des Rechners.

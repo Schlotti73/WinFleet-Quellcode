@@ -7,7 +7,10 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -22,6 +25,7 @@ import (
 	"github.com/Schlotti73/WinFleet/internal/about"
 	"github.com/Schlotti73/WinFleet/internal/console"
 	"github.com/Schlotti73/WinFleet/internal/release"
+	"github.com/Schlotti73/WinFleet/internal/server/backup"
 	"github.com/Schlotti73/WinFleet/internal/server/backuprepo"
 	"github.com/Schlotti73/WinFleet/internal/server/update"
 )
@@ -48,6 +52,7 @@ const (
 	txtBakSetup      = "Sicherung einrichten (Passphrase und tägliche Sicherung)"
 	txtBakNow        = "Jetzt sichern"
 	txtBakRestore    = "Wiederherstellen aus einer Sicherung"
+	txtBakAgain      = "Jetzt die tägliche Sicherung wieder einrichten (empfohlen)? Die Passphrase kam nicht mit; ohne sie sichert der Server nicht."
 	txtHealth        = "Zustand prüfen"
 	txtDiag          = "Diagnosepaket erstellen (für eine Fehlermeldung)"
 	txtLog           = "Log öffnen"
@@ -231,6 +236,74 @@ func suggestNames(host, domain string, ips []string) []string {
 	return out
 }
 
+// oldServerNames liest die Namen des alten Servers aus seinem Zertifikat. Der
+// erste ist der, den die PCs sich beim Beitritt gemerkt haben (ca.ServerCert
+// trägt ihn als CommonName ein); ohne Zertifikat ist die Liste leer.
+func oldServerNames(certPEM []byte) []string {
+	block, _ := pem.Decode(certPEM)
+	if block == nil {
+		return nil
+	}
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, n := range append([]string{cert.Subject.CommonName}, cert.DNSNames...) {
+		if n = strings.ToLower(strings.TrimSpace(n)); n != "" && !contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// namesAfterMove schlägt die Namen nach einem Umzug vor: die des alten
+// Servers in ihrer Reihenfolge, dann Rechnername und Adressen des neuen.
+// Alte IP-Adressen fallen weg, außer die PCs kennen den Server nur so.
+func namesAfterMove(old []string, host string, ips []string) []string {
+	out := append([]string{}, old...)
+	for _, n := range suggestNames(host, "", ips) {
+		if !contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// openBackup fragt die Passphrase der Sicherung ab, bis sie stimmt, und
+// liefert dazu die Namen des alten Servers. Es ändert nichts.
+func openBackup(c *console.IO, in string, prompt func() ([]byte, error)) (pass []byte, old []string, err error) {
+	for {
+		if pass, err = prompt(); err == nil {
+			var cert []byte
+			if cert, err = readServerCert(in, pass); err == nil {
+				return pass, oldServerNames(cert), nil
+			}
+			if !errors.Is(err, backup.ErrDecrypt) {
+				return nil, nil, err // Datei fehlt oder ist keine Sicherung
+			}
+			err = backup.ErrDecrypt
+		}
+		c.Printf("%v\n", err)
+		if !c.Confirm("Noch einmal versuchen?") {
+			return nil, nil, console.ErrAbort
+		}
+	}
+}
+
+func readServerCert(in string, pass []byte) ([]byte, error) {
+	f, err := os.Open(in)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	r, err := backup.Decrypt(f, pass)
+	if err != nil {
+		return nil, err
+	}
+	return backup.ServerCert(r)
+}
+
 func contains(list []string, s string) bool {
 	for _, x := range list {
 		if x == s {
@@ -240,22 +313,44 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-// localIPv4 liefert die IPv4-Adressen der Netzwerkkarten ohne Loopback und
-// ohne automatische Adressen (169.254.x.x).
+// localIPv4 liefert die IPv4-Adressen der Netzwerkkarten ohne Loopback, ohne
+// automatische Adressen (169.254.x.x) und ohne interne Switches.
 func localIPv4() []string {
-	addrs, err := net.InterfaceAddrs()
+	ifs, err := net.Interfaces()
 	if err != nil {
 		return nil
 	}
 	var out []string
-	for _, a := range addrs {
-		n, ok := a.(*net.IPNet)
-		if !ok || n.IP.To4() == nil || n.IP.IsLoopback() || n.IP.IsLinkLocalUnicast() {
+	for _, i := range ifs {
+		if i.Flags&net.FlagUp == 0 || hostOnly(i.Name) {
 			continue
 		}
-		out = append(out, n.IP.String())
+		addrs, err := i.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, a := range addrs {
+			n, ok := a.(*net.IPNet)
+			if !ok || n.IP.To4() == nil || n.IP.IsLoopback() || n.IP.IsLinkLocalUnicast() {
+				continue
+			}
+			out = append(out, n.IP.String())
+		}
 	}
 	return out
+}
+
+// hostOnly erkennt die Switches, die Windows für Hyper-V, WSL und Container
+// selbst anlegt: Über sie erreicht kein PC den Server. Ein externer Switch
+// heißt auch „vEthernet (…)“, trägt aber die Adresse im LAN und zählt mit.
+func hostOnly(name string) bool {
+	n := strings.ToLower(name)
+	for _, p := range []string{"vethernet (default switch", "vethernet (wsl", "vethernet (nat)"} {
+		if strings.HasPrefix(n, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // checkNames prüft die Eingabe der Namen.

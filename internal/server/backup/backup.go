@@ -187,6 +187,31 @@ func Verify(r io.Reader) (Manifest, error) {
 	})
 }
 
+// errFound beendet das Lesen in ServerCert.
+var errFound = errors.New("gefunden")
+
+// ServerCert liest nur das Serverzertifikat (PEM) aus der Sicherung, nil,
+// wenn keins dabei ist. Die Namen darin sind die des alten Servers. Es prüft
+// damit auch die Passphrase, die ganze Sicherung erst Restore.
+func ServerCert(r io.Reader) ([]byte, error) {
+	var out []byte
+	_, err := read(r, func(tr *tar.Reader, hdr *tar.Header) error {
+		if hdr.Name != "ca/server.pem" {
+			return nil
+		}
+		b, err := io.ReadAll(io.LimitReader(tr, 1<<20))
+		if err != nil {
+			return err
+		}
+		out = b
+		return errFound
+	})
+	if err != nil && !errors.Is(err, errFound) {
+		return nil, err
+	}
+	return out, nil
+}
+
 func read(r io.Reader, sink func(*tar.Reader, *tar.Header) error) (Manifest, error) {
 	var m Manifest
 	tr := tar.NewReader(r)

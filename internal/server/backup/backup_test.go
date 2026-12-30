@@ -163,6 +163,16 @@ func TestCreateRestore(t *testing.T) {
 		}
 	}
 
+	// Nur das Serverzertifikat, ohne etwas zu schreiben.
+	r, _ = Decrypt(bytes.NewReader(enc.Bytes()), pass)
+	if b, err := ServerCert(r); err != nil || string(b) != "scert" {
+		t.Errorf("ServerCert: %q %v", b, err)
+	}
+	r, _ = Decrypt(bytes.NewReader(enc.Bytes()), []byte("eine andere Passphrase"))
+	if _, err := ServerCert(r); !errors.Is(err, ErrDecrypt) {
+		t.Errorf("ServerCert mit falscher Passphrase: %v", err)
+	}
+
 	// Nicht in einen Ordner mit Inhalt.
 	r, _ = Decrypt(bytes.NewReader(enc.Bytes()), pass)
 	if _, err := Restore(r, dst); err == nil {

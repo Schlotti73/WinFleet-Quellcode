@@ -44,7 +44,7 @@ func TestReportSwapWaitsForHelper(t *testing.T) {
 	published := 0
 	publish := func() { published++ }
 	data := t.TempDir()
-	st, err := openStore(data)
+	st, err := createStore(data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestReportSwapWaitsForHelper(t *testing.T) {
 // ihren Tausch überschreiben (VM-Probe H3, 2026-12-21).
 func TestReportSwapLeavesRunningInstall(t *testing.T) {
 	data := t.TempDir()
-	st, err := openStore(data)
+	st, err := createStore(data)
 	if err != nil {
 		t.Fatal(err)
 	}

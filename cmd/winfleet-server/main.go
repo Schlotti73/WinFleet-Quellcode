@@ -199,7 +199,71 @@ func usage() {
 
 func dataFlag(fs *flag.FlagSet) *string { return fs.String("data", "data", "Datenordner") }
 
+// openStore öffnet die Datenbank eines vorhandenen Servers und legt nie eine
+// an: Ohne -data entstünde sonst im aktuellen Ordner still ein zweiter
+// Datenordner, und ein Token daraus gälte beim echten Server nicht (VM-Probe
+// 0.10.11).
 func openStore(data string) (*store.Store, error) {
+	if err := checkDataFile(data, dataDB); err != nil {
+		return nil, err
+	}
+	return createStore(data)
+}
+
+// loadCA lädt die CA eines vorhandenen Servers. Anlegen darf sie nur der
+// Server selbst (runServer).
+func loadCA(data string) (*ca.CA, error) {
+	if err := checkDataFile(data, dataCA); err != nil {
+		return nil, err
+	}
+	return ca.LoadOrCreate(filepath.Join(data, "ca"))
+}
+
+// Woran ein Datenordner zu erkennen ist. winupd.db ist die Datenbank aus der
+// Zeit vor der Umbenennung.
+var (
+	dataCA = []string{filepath.Join("ca", "ca.key")}
+	dataDB = []string{"winfleet.db", "winupd.db"}
+)
+
+// checkDataDir prüft, ob data der Datenordner eines Servers ist, und ändert
+// nichts.
+func checkDataDir(data string) error {
+	if err := checkDataFile(data, dataCA); err != nil {
+		return err
+	}
+	return checkDataFile(data, dataDB)
+}
+
+// checkDataFile verlangt eine der Dateien in data.
+func checkDataFile(data string, names []string) error {
+	abs, err := filepath.Abs(data)
+	if err != nil {
+		return err
+	}
+	for _, n := range names {
+		_, err := os.Stat(filepath.Join(abs, n))
+		if err == nil {
+			return nil
+		}
+		if errors.Is(err, os.ErrPermission) {
+			return fmt.Errorf("%s ist nicht lesbar; bitte in einer Konsole als Administrator aufrufen", abs)
+		}
+	}
+	msg := fmt.Sprintf("%s ist kein Datenordner eines WinFleet-Servers (%s fehlt). ", abs, names[0])
+	switch svc := serviceDataDir(); {
+	case svc == "":
+		msg += "Den Ordner des Servers mit -data angeben"
+	case strings.EqualFold(filepath.Clean(svc), abs):
+		msg += "Der Dienst nutzt diesen Ordner, hat ihn aber noch nicht angelegt; läuft er gerade erst an, kurz warten und wiederholen"
+	default:
+		msg += fmt.Sprintf("Der Dienst auf diesem Rechner nutzt %s, bitte mit -data angeben", svc)
+	}
+	return errors.New(msg)
+}
+
+// createStore öffnet die Datenbank und legt sie an, wenn es sie nicht gibt.
+func createStore(data string) (*store.Store, error) {
 	path := filepath.Join(data, "winfleet.db")
 	if err := renameLegacyDB(data, path); err != nil {
 		return nil, err
@@ -283,7 +347,7 @@ func runServer(ctx context.Context, o serveOpts, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	st, err := openStore(o.data)
+	st, err := createStore(o.data)
 	if err != nil {
 		return err
 	}
@@ -492,7 +556,7 @@ func fingerprint(args []string) error {
 	fs := flag.NewFlagSet("fingerprint", flag.ExitOnError)
 	data := dataFlag(fs)
 	fs.Parse(args)
-	c, err := ca.LoadOrCreate(filepath.Join(*data, "ca"))
+	c, err := loadCA(*data)
 	if err != nil {
 		return err
 	}

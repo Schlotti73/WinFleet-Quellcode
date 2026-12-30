@@ -33,6 +33,9 @@ func paketCmd(args []string) error {
 		return swapCmd(args[1:])
 	case "suchen", "status":
 		fs.Parse(args[1:])
+		if err := checkDataDir(*data); err != nil {
+			return err
+		}
 		cfg, err := updateConfig(*data)
 		if err != nil {
 			return err
@@ -51,10 +54,16 @@ func paketCmd(args []string) error {
 		return err
 	case "install":
 		fs.Parse(args[1:])
+		if err := checkDataDir(*data); err != nil {
+			return err
+		}
 		pkg := fs.Arg(0)
 		return installUpdate(context.Background(), *data, nil, pkg, cliActor, os.Stdout, func(q string) bool { return *yes || confirm(q) })
 	case "zurueck", "zurück":
 		fs.Parse(args[1:])
+		if err := checkDataDir(*data); err != nil {
+			return err
+		}
 		return rollbackUpdate(*data, cliActor, os.Stdout, func(q string) bool { return *yes || confirm(q) })
 	}
 	return errors.New("paket suchen|status|install [<zip>]|zurueck")
