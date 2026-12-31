@@ -21,10 +21,12 @@
     {{if eq $pc.Status "active"}}
     <form method="post" action="/pcs/{{$pc.ID}}/inventar" class="inline">
       <input type="hidden" name="csrf" value="{{$csrf}}">
-      <button type="submit" class="btn">Inventar aktualisieren</button>
+      <button type="submit" class="btn"{{if $.Data.Open.Inventory}} disabled title="Angefordert; der PC ist noch nicht fertig"{{end}}>{{if $.Data.Open.Inventory}}Inventar läuft …{{else}}Inventar aktualisieren{{end}}</button>
     </form>
-    <a href="/pcs/{{$pc.ID}}/ausfuehren" class="btn primary">{{template "icon" "play"}}Jetzt ausführen …</a>
-    <a href="/pcs/{{$pc.ID}}/neustart" class="btn">{{template "icon" "restart"}}Neustart …</a>
+    {{if .Open.Run}}<button type="button" class="btn primary" disabled title="Ein Lauf ist angefordert; der PC ist noch nicht fertig">{{template "icon" "play"}}Lauf läuft …</button>
+    {{else}}<a href="/pcs/{{$pc.ID}}/ausfuehren" class="btn primary">{{template "icon" "play"}}Jetzt ausführen …</a>{{end}}
+    {{if .Open.Reboot}}<button type="button" class="btn" disabled title="Ein Neustart ist schon angefordert">{{template "icon" "restart"}}Neustart angefordert</button>
+    {{else}}<a href="/pcs/{{$pc.ID}}/neustart" class="btn">{{template "icon" "restart"}}Neustart …</a>{{end}}
     <a href="/einstellungen/pc/{{$pc.ID}}" class="btn" title="Wartungsfenster, Teile, Verschieben und Neustart-Regel nur für diesen PC">{{template "icon" "edit"}}Einstellungen …</a>
     <a href="/pcs/{{$pc.ID}}/sperren" class="btn danger">{{template "icon" "lock"}}Zertifikat sperren …</a>
     {{else}}
@@ -106,7 +108,7 @@
     {{if eq $pc.Status "active"}}
     <form method="post" action="/pcs/{{$pc.ID}}/windows-suche" class="inline">
       <input type="hidden" name="csrf" value="{{$csrf}}">
-      <button type="submit" class="btn">Jetzt suchen</button>
+      <button type="submit" class="btn"{{if $.Data.Open.Search}} disabled title="Angefordert; der PC ist noch nicht fertig"{{end}}>{{if $.Data.Open.Search}}Suche läuft …{{else}}Jetzt suchen{{end}}</button>
     </form>
     {{end}}
   </div>
@@ -145,7 +147,7 @@
     {{if eq $pc.Status "active"}}
     <form method="post" action="/pcs/{{$pc.ID}}/defender" class="inline">
       <input type="hidden" name="csrf" value="{{$csrf}}">
-      <button type="submit" class="btn">Defender aktualisieren</button>
+      <button type="submit" class="btn"{{if $.Data.Open.Defender}} disabled title="Angefordert; der PC ist noch nicht fertig"{{end}}>{{if $.Data.Open.Defender}}Defender-Update läuft …{{else}}Defender aktualisieren{{end}}</button>
     </form>
     {{end}}
   </div>

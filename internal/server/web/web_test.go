@@ -52,11 +52,17 @@ func newEnv(t *testing.T) *env {
 
 func (e *env) do(method, target string, form url.Values, hdr ...string) *httptest.ResponseRecorder {
 	e.t.Helper()
+	return e.doCtx(context.Background(), method, target, form, hdr...)
+}
+
+func (e *env) doCtx(ctx context.Context, method, target string, form url.Values, hdr ...string) *httptest.ResponseRecorder {
+	e.t.Helper()
 	var body io.Reader
 	if form != nil {
 		body = strings.NewReader(form.Encode())
 	}
 	r := httptest.NewRequest(method, "https://winfleet.test"+target, body)
+	r = r.WithContext(ctx)
 	r.RemoteAddr = "192.168.10.5:50000"
 	if form != nil {
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")

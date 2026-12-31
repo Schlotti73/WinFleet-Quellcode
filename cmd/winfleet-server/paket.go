@@ -45,8 +45,7 @@ func paketCmd(args []string) error {
 			if err := ownBinary(); err != nil {
 				return err
 			}
-			fmt.Printf("Suche im Kanal „%s“ unter %s …\n", cfg.Channel, cfg.Source)
-			st, err = newChecker(*data).Check(context.Background(), cfg)
+			st, err = consoleCheck(context.Background(), *data, cfg, os.Stdout)
 		} else {
 			st, err = update.LoadStatus(*data)
 		}
@@ -84,6 +83,22 @@ func ownBinary() error {
 func newChecker(data string) *update.Checker {
 	repo := openRepo(data)
 	return &update.Checker{Data: data, Key: repo.CurrentKey(), Former: repo.FormerKeys(), Reserve: repo.Reserve, Current: Version}
+}
+
+// consoleCheck sucht für Kommandozeile und Menü und sagt, wenn es auf eine
+// andere Suche wartet, etwa die des Dienstes kurz nach dem Start.
+func consoleCheck(ctx context.Context, data string, cfg update.Config, out io.Writer) (update.Status, error) {
+	fmt.Fprintf(out, "Suche im Kanal „%s“ unter %s …\n", cfg.Channel, cfg.Source)
+	k := newChecker(data)
+	k.Waiting = func() {
+		fmt.Fprintln(out, "Eine andere Suche läuft schon, etwa die des Dienstes. Warte auf ihr Ende …")
+	}
+	return k.Check(ctx, cfg)
+}
+
+// missingText erklärt ein bekanntes Update, dessen Paket nicht mehr da ist.
+func missingText(version string) string {
+	return fmt.Sprintf("WinFleet %s ist bekannt, das Paket liegt aber nicht mehr hier, etwa nach einem Rücksprung. Eine neue Suche lädt es wieder.", version)
 }
 
 // updateConfig liest die Einstellungen aus der Datenbank.
@@ -125,6 +140,10 @@ func printStatus(w io.Writer, st update.Status, cfg update.Config) {
 	}
 	// Ein installiertes Paket steht bis zur nächsten Suche noch im Stand;
 	// wie Menü und Webinterface zählt nur ein neueres.
+	if v := st.MissingUpdate(Version); v != "" {
+		fmt.Fprintf(w, "%s Installiert: %s\n", missingText(v), Version)
+		return
+	}
 	if st.Available == nil || release.Compare(st.Available.Version, Version) <= 0 {
 		fmt.Fprintf(w, "Kein neueres Paket. Installiert: %s\n", Version)
 		return
@@ -181,6 +200,9 @@ func installUpdate(ctx context.Context, data string, st *store.Store, pkg string
 		st, err := update.LoadStatus(data)
 		if err != nil {
 			return err
+		}
+		if v := st.MissingUpdate(Version); v != "" {
+			return errors.New(missingText(v))
 		}
 		if st.Available == nil {
 			return errors.New("kein geprüftes Paket vorhanden; erst „paket suchen“ oder eine Datei angeben")
@@ -339,8 +361,25 @@ func recordSwap(ctx context.Context, data string, st *store.Store, log *slog.Log
 		log.Warn("Tausch als gemeldet vermerken", "err", err)
 	}
 	if action == "update.done" {
-		update.Cleanup(data, "")
+		cleanupPackages(data, log)
 	}
+}
+
+// cleanupPackages räumt nach einem Update auf. Läuft gerade eine Suche,
+// entfällt es bis zum nächsten Update, sonst verschwände ihre halb geladene
+// Datei; ein schon gefundenes noch neueres Paket bleibt.
+func cleanupPackages(data string, log *slog.Logger) {
+	unlock, err := update.LockSearch(data)
+	if err != nil {
+		log.Info("Aufräumen nach dem Update ausgelassen, eine Update-Suche läuft", "err", err)
+		return
+	}
+	defer unlock()
+	keep := ""
+	if st, err := update.LoadStatus(data); err == nil && st.Available != nil && release.Compare(st.Available.Version, Version) > 0 {
+		keep = st.Available.File
+	}
+	update.Cleanup(data, keep)
 }
 
 // waitInstallLock wartet höchstens wait auf die Sperre der Installation.
@@ -360,7 +399,8 @@ func waitInstallLock(ctx context.Context, data string, poll, wait time.Duration)
 }
 
 // updateLoop sucht im Dienst täglich nach Updates, die erste Suche eine
-// Minute nach dem Start.
+// Minute nach dem Start. Fehlt nach einem Rücksprung das Paket, sucht er
+// schon früher.
 func updateLoop(ctx context.Context, data string, st *store.Store, log *slog.Logger) {
 	wait := time.Minute
 	for {
@@ -375,7 +415,7 @@ func updateLoop(ctx context.Context, data string, st *store.Store, log *slog.Log
 			continue
 		}
 		prev, _ := update.LoadStatus(data)
-		if time.Since(prev.CheckedAt) < update.Interval && prev.Error == "" {
+		if !prev.SearchDue(Version, time.Now()) {
 			continue
 		}
 		s, err := newChecker(data).Check(ctx, cfg)

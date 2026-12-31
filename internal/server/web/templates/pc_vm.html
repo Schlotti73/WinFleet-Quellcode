@@ -11,7 +11,7 @@
   <p class="muted small">Virtuelle Maschine auf {{if .Foreign}}{{.Foreign}}, dem alten PC von {{.PC.Hostname}}{{else}}<a href="/pcs/{{.PC.ID}}#sicherung">{{.PC.Hostname}}</a>{{end}}, <a href="{{.Base}}">Stand vom {{localTime .At}}</a></p>
   <p><span class="badge {{.Status.Tone}}">{{.Status.Text}}</span>{{with .Status.Why}} <span class="small muted">{{.}}</span>{{end}}</p>
   {{if .Status.Files}}
-  <form method="post" action="{{.Self}}/herunterladen" class="rowbtns vmbtns">
+  <form method="post" action="{{.Self}}/herunterladen" data-download class="rowbtns vmbtns">
     <input type="hidden" name="csrf" value="{{$csrf}}">
     <button type="submit" class="btn small-btn">{{template "icon" "download"}}Alle Dateien herunterladen</button>
     {{if .Restore}}<button type="submit" class="btn small-btn" formaction="{{.Self}}/zurueckschreiben" title="Nach C:\WinFleet-Wiederherstellung auf {{.PC.Hostname}}">{{template "icon" "restart"}}Alle auf den Host zurückschreiben</button>{{end}}
@@ -22,7 +22,7 @@
 
 <section class="card" aria-labelledby="dateien">
   <div class="cardhead"><h2 id="dateien">Dateien</h2><p class="hint">{{.Files}} im Stand, zusammen {{size .Size}}.{{if .Missing}} {{.Missing}} {{if eq .Missing 1}}fehlt{{else}}fehlen{{end}}.{{end}}</p></div>
-  <form method="post" action="{{.Base}}/herunterladen">
+  <form method="post" action="{{.Base}}/herunterladen" data-download>
   <input type="hidden" name="csrf" value="{{$csrf}}">
   <div class="scroll"><table class="tbl">
     <thead><tr><th>Datei</th><th>Ordner auf dem Host</th><th class="right">Größe</th><th>geändert</th><th></th></tr></thead>

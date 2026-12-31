@@ -15,7 +15,7 @@
     <form method="post" action="/pcs/ausfuehren" class="inline">
       <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="zurueck" value="/offene-updates"><input type="hidden" name="vorwahl" value="wu">
       {{range .Windows.PCs}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
-      <button type="submit" class="btn" title="Bestätigung mit allen betroffenen PCs folgt">{{template "icon" "play"}}Windows Update auf {{if eq (len .Windows.PCs) 1}}diesem PC{{else}}diesen {{len .Windows.PCs}} PCs{{end}} …</button>
+      <button type="submit" class="btn"{{if $.Data.Busy}} disabled title="Ein Lauf auf mehreren PCs wartet oder läuft; danach ist der Knopf wieder frei"{{else}} title="Bestätigung mit allen betroffenen PCs folgt"{{end}}>{{template "icon" "play"}}Windows Update auf {{if eq (len .Windows.PCs) 1}}diesem PC{{else}}diesen {{len .Windows.PCs}} PCs{{end}} …</button>
     </form>
     {{end}}
   </div>
@@ -45,7 +45,7 @@
     <form method="post" action="/pcs/ausfuehren" class="inline">
       <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="zurueck" value="/offene-updates"><input type="hidden" name="vorwahl" value="winget">
       {{range .Programs.PCs}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
-      <button type="submit" class="btn" title="Bestätigung mit allen betroffenen PCs folgt">{{template "icon" "play"}}Programme auf {{if eq (len .Programs.PCs) 1}}diesem PC{{else}}diesen {{len .Programs.PCs}} PCs{{end}} aktualisieren …</button>
+      <button type="submit" class="btn"{{if $.Data.Busy}} disabled title="Ein Lauf auf mehreren PCs wartet oder läuft; danach ist der Knopf wieder frei"{{else}} title="Bestätigung mit allen betroffenen PCs folgt"{{end}}>{{template "icon" "play"}}Programme auf {{if eq (len .Programs.PCs) 1}}diesem PC{{else}}diesen {{len .Programs.PCs}} PCs{{end}} aktualisieren …</button>
     </form>
     {{end}}
   </div>

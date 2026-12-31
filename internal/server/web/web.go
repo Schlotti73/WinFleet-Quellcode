@@ -79,7 +79,8 @@ type Server struct {
 	// der Datensicherung. Leer heißt: keine Datensicherung.
 	Data string
 	// Update sind die Hooks für das Update des Servers (E30).
-	Update UpdateHooks
+	Update  UpdateHooks
+	install installRun
 	// Maintenance ist die laufende Wartung des Repositorys für die
 	// Übersicht und die Seite Speicher; nil: keine Anzeige.
 	Maintenance *backuprepo.Tracker

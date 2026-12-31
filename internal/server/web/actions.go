@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -17,10 +18,21 @@ import (
 // ihn aus, die Version der Policy ändert sich also nicht.
 const settingActionKeep = "webui.action_keep"
 
-// Wählbare Dauern in Minuten; Standard 15.
-var actionKeepChoices = []int{5, 15, 30, 60}
+// Wählbare Dauern in Minuten; actionKeepToday heißt bis Mitternacht und ist
+// der Standard.
+var actionKeepChoices = []int{actionKeepToday, 5, 15, 30, 60}
 
-const actionKeepDefault = 15
+const (
+	actionKeepToday   = 0
+	actionKeepDefault = actionKeepToday
+)
+
+func actionKeepLabel(n int) string {
+	if n == actionKeepToday {
+		return "den ganzen Tag"
+	}
+	return fmt.Sprintf("%d Minuten", n)
+}
 
 // actionKeepMinutes liest die Einstellung; fehlt sie oder ist sie ungültig,
 // gilt der Standard.
@@ -41,9 +53,15 @@ func (s *Server) actionKeepMinutes(ctx context.Context) (int, error) {
 	return actionKeepDefault, nil
 }
 
-func (s *Server) actionKeep(ctx context.Context) (time.Duration, error) {
+// actionsSince liefert den Zeitpunkt, ab dem beendete Aktionen ohne Fehler
+// noch zu sehen sind.
+func (s *Server) actionsSince(ctx context.Context, now time.Time) (time.Time, error) {
 	n, err := s.actionKeepMinutes(ctx)
-	return time.Duration(n) * time.Minute, err
+	if n == actionKeepToday {
+		y, m, d := now.Local().Date()
+		return time.Date(y, m, d, 0, 0, 0, 0, time.Local), err
+	}
+	return now.Add(-time.Duration(n) * time.Minute), err
 }
 
 func validActionKeep(n int) bool {

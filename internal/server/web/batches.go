@@ -21,8 +21,8 @@ import (
 // und höchstens batchGap zwischen zwei Aufträgen.
 //
 // Sichtbar ist eine Aktion, solange sie läuft (auch wenn nur noch PCs
-// warten), nach dem Ende ohne Fehler noch die eingestellte Dauer
-// (settingActionKeep) und mit Fehler, bis jemand sie schließt. Fehler sind
+// warten), nach dem Ende ohne Fehler noch den ganzen Tag oder die
+// eingestellte Dauer (settingActionKeep) und mit Fehler, bis jemand sie schließt. Fehler sind
 // fehlgeschlagen, abgelehnt und verfallen; abgebrochen ist keiner. Schließen
 // steht im Audit-Log (store.ActionDismiss) und gilt für alle Konten.
 
@@ -272,8 +272,9 @@ func (b *batch) finish() {
 
 // visible meldet, ob die Aktion zu sehen ist. dismissed ist der letzte
 // Zeitpunkt, zu dem sie geschlossen wurde (oder null). Kam danach noch ein
-// Auftrag dazu, gilt das Schließen nicht mehr.
-func (b batch) visible(now time.Time, keep time.Duration, dismissed time.Time) bool {
+// Auftrag dazu, gilt das Schließen nicht mehr. since: Ohne Fehler ist sie zu
+// sehen, wenn sie danach endete (actionsSince).
+func (b batch) visible(since, dismissed time.Time) bool {
 	switch {
 	case b.Active:
 		return true
@@ -282,7 +283,15 @@ func (b batch) visible(now time.Time, keep time.Duration, dismissed time.Time) b
 	case b.HasError:
 		return true
 	}
-	return now.Sub(b.Ended) < keep
+	return !b.Ended.Before(since)
+}
+
+// fleetBusy meldet, ob der Befehl gerade auf mehreren PCs zugleich läuft oder
+// wartet; pcs ist die Zahl der aktiven PCs. So lange sind die Knöpfe für alle
+// PCs gesperrt. Ein Lauf auf einem einzelnen von mehreren PCs sperrt sie nicht;
+// die Bestätigung überspringt ihn.
+func fleetBusy(list []batch, name protocol.Name, pcs int) bool {
+	return slices.ContainsFunc(list, func(b batch) bool { return b.Active && b.Name == name && (b.Total > 1 || pcs <= 1) })
 }
 
 // batchLookback: so weit zurück sucht die Übersicht Aktionen. Eine Aktion
@@ -293,16 +302,16 @@ const batchLookback = store.RunRetention
 // loadBatches liefert die sichtbaren Aktionen, neueste zuerst.
 func (s *Server) loadBatches(ctx context.Context, f fleet, names []protocol.Name) ([]batch, error) {
 	now := s.Now()
-	since := now.Add(-batchLookback)
-	jobs, err := s.Store.RecentJobs(ctx, since, names, 20000)
+	lookback := now.Add(-batchLookback)
+	jobs, err := s.Store.RecentJobs(ctx, lookback, names, 20000)
 	if err != nil {
 		return nil, err
 	}
-	dismissed, err := s.Store.DismissedActions(ctx, since)
+	dismissed, err := s.Store.DismissedActions(ctx, lookback)
 	if err != nil {
 		return nil, err
 	}
-	keep, err := s.actionKeep(ctx)
+	since, err := s.actionsSince(ctx, now)
 	if err != nil {
 		return nil, err
 	}
@@ -312,7 +321,7 @@ func (s *Server) loadBatches(ctx context.Context, f fleet, names []protocol.Name
 	}
 	var out []batch
 	for _, b := range groupBatches(jobs, host, now) {
-		if b.visible(now, keep, dismissed[b.ID]) {
+		if b.visible(since, dismissed[b.ID]) {
 			out = append(out, b)
 		}
 	}

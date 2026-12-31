@@ -42,7 +42,7 @@
     </div>
     {{if .Wanted}}<p class="note">{{.Wanted}} gibt es in diesem Stand nicht. Gezeigt ist der nächste Ordner darüber.</p>{{end}}
     {{if .Entries}}
-    <form method="post" action="{{.Base}}/herunterladen">
+    <form method="post" action="{{.Base}}/herunterladen" data-download>
       <input type="hidden" name="csrf" value="{{$csrf}}">
       <div class="pickbar">
         <span class="small muted" data-picked role="status">Markierte:</span>

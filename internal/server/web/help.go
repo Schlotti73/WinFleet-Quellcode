@@ -65,10 +65,11 @@ var (
 	}}
 	helpActions = helpSection{Title: "Aktionen", Text: []string{
 		"Aktionen sind Aufträge an einen oder mehrere PCs: Läufe, Defender, Agent-Updates sowie Installieren, Entfernen und Uninstall-Install von Software. Laufende stehen mit Balken da; aufklappen zeigt eine Zeile je PC.",
-		"Ohne Fehler beendete Aktionen verschwinden nach der Zeit, die unter Einstellungen → Webinterface eingestellt ist. Aktionen mit Fehlern bleiben, bis jemand sie mit dem Schließen-Icon schließt; das gilt für alle Konten und steht im Audit-Log.",
+		"Ohne Fehler beendete Aktionen bleiben den ganzen Tag stehen; kürzer geht es unter Einstellungen → Webinterface. Aktionen mit Fehlern bleiben, bis jemand sie mit dem Schließen-Icon schließt; das gilt für alle Konten und steht im Audit-Log.",
 	}}
 	helpConfirm = helpSection{Title: "Vor dem Ausführen", Text: []string{
 		"Riskante Aktionen zeigen vorher, was passiert und wie viele PCs betroffen sind. Erst der Knopf unten löst sie aus; „Abbrechen“ oder „Zurück“ ändert nichts.",
+		"Ein Knopf ist gesperrt, solange sein Auftrag wartet oder läuft. Holt ein ausgeschalteter PC ihn nicht ab, verfällt er nach 1 bis 2 Stunden, und der Knopf ist wieder frei.",
 	}}
 )
 
@@ -184,7 +185,7 @@ var helpTexts = map[string]helpText{
 		}},
 	"settings_web.html": {Title: "Webinterface", Intro: "Einstellungen, die nur diese Oberfläche betreffen.",
 		Sections: []helpSection{{Text: []string{
-			"Wie lange ohne Fehler beendete Aktionen in der Übersicht und bei den Verteilungen stehen bleiben. Gilt für alle Konten und geht nicht an die PCs.",
+			"Wie lange ohne Fehler beendete Aktionen in der Übersicht und bei den Verteilungen stehen bleiben: den ganzen Tag (bis Mitternacht) oder nur einige Minuten. Gilt für alle Konten und geht nicht an die PCs.",
 		}}}},
 	"settings_edit.html": {Title: "Einstellungen bearbeiten", Intro: "Regeln für einen Bereich; daneben steht, was ohne eigenen Wert gelten würde.",
 		Sections: []helpSection{{Terms: []helpTerm{
@@ -339,7 +340,7 @@ var helpTexts = map[string]helpText{
 		Sections: []helpSection{
 			{Title: "Server", Terms: []helpTerm{
 				{"Suche", "Einmal am Tag lädt der Server die Kanaldatei und das Paket und prüft Signatur und Prüfsummen. Installiert wird nie von allein."},
-				{"Installieren", "Agent und Setup werden importiert und stehen danach unter „Agents“. Der Server sichert vorher Datenbank und Programm, tauscht sich und springt zurück, wenn der neue Server nicht binnen 2 Minuten antwortet."},
+				{"Installieren", "Agent und Setup werden importiert und stehen danach unter „Agents“. Der Server sichert vorher Datenbank und Programm, tauscht sich und springt zurück, wenn der neue Server nicht binnen 2 Minuten antwortet. Das läuft im Hintergrund weiter, auch wenn Sie die Seite verlassen; ein Fehler bleibt dort stehen."},
 				{"Zurück", "Die vorige Version bleibt liegen. Zurück geht es an der Konsole mit „winfleet-server paket zurueck“."},
 			}},
 			{Title: "Agents", Terms: []helpTerm{

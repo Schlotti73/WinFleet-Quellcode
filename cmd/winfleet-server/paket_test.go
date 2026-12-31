@@ -21,7 +21,8 @@ func TestUpdateProblems(t *testing.T) {
 	if p := updateProblems(data, "0.9.16", now); len(p) != 0 {
 		t.Fatalf("ohne Stand: %+v", p)
 	}
-	ch := release.Channel{Version: "0.9.17"}
+	ch := release.Channel{Version: "0.9.17", File: release.PackageFile("0.9.17")}
+	putPackage(t, data, ch.File)
 	update.SaveStatus(data, update.Status{Available: &ch, Warning: "Kanaldatei älter"})
 	update.SaveSwap(data, update.Swap{From: "0.9.15", To: "0.9.16", Phase: update.PhaseRolledBack, Reason: "keine Bereitmeldung", Finished: now.Add(-time.Hour)})
 	p := updateProblems(data, "0.9.16", now)
@@ -166,4 +167,57 @@ func countAudit(t *testing.T, st *store.Store, action string) int {
 		}
 	}
 	return n
+}
+
+func putPackage(t *testing.T, data, name string) {
+	t.Helper()
+	if err := os.MkdirAll(update.Dir(data), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(update.Dir(data), name), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Nach dem Update bleibt nur ein noch neueres Paket; während einer Suche
+// bleibt alles liegen.
+func TestCleanupPackages(t *testing.T) {
+	defer func(v string) { Version = v }(Version)
+	Version = "0.9.17"
+	data := t.TempDir()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	old, next := release.PackageFile("0.9.17"), release.PackageFile("0.9.18")
+	putPackage(t, data, old)
+	putPackage(t, data, next)
+	there := func(name string) bool {
+		_, err := os.Stat(filepath.Join(update.Dir(data), name))
+		return err == nil
+	}
+	if err := update.SaveStatus(data, update.Status{Available: &release.Channel{Version: "0.9.18", File: next}}); err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := update.LockSearch(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanupPackages(data, log)
+	if !there(old) || !there(next) {
+		t.Fatal("während einer Suche aufgeräumt")
+	}
+	unlock()
+	cleanupPackages(data, log)
+	if there(old) || !there(next) {
+		t.Fatalf("danach: altes Paket %v, neueres %v", there(old), there(next))
+	}
+}
+
+// Ein bekanntes Update ohne Paketdatei nennt den nächsten Schritt.
+func TestPrintStatusMissing(t *testing.T) {
+	defer func(v string) { Version = v }(Version)
+	Version = "0.9.16"
+	var b strings.Builder
+	printStatus(&b, update.Status{Missing: "0.9.17"}, update.Config{Enabled: true})
+	if s := b.String(); !strings.Contains(s, "WinFleet 0.9.17 ist bekannt") || !strings.Contains(s, "neue Suche") || strings.Contains(s, "Verfügbar") {
+		t.Fatal(s)
+	}
 }

@@ -8,9 +8,9 @@
   <form method="post" action="/einstellungen/webinterface" class="inline-form">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <label for="action_keep">Ohne Fehler in der Übersicht stehen lassen:</label>
-    <select id="action_keep" name="action_keep">{{range .Data.ActionKeepChoices}}<option value="{{.}}"{{if eq . $.Data.ActionKeep}} selected{{end}}>{{.}} Minuten</option>{{end}}</select>
+    <select id="action_keep" name="action_keep">{{range .Data.ActionKeepChoices}}<option value="{{.Minutes}}"{{if eq .Minutes $.Data.ActionKeep}} selected{{end}}>{{.Label}}</option>{{end}}</select>
     <button type="submit" class="btn primary">Speichern</button>
   </form>
-  <p class="muted small">Aktionen mit Fehlern bleiben stehen, bis jemand sie schließt.</p>
+  <p class="muted small">„Den ganzen Tag“ heißt bis Mitternacht: Die Übersicht zeigt dann alles, was heute fertig wurde. Aktionen mit Fehlern bleiben stehen, bis jemand sie schließt.</p>
 </section>
 {{end}}

@@ -1,6 +1,6 @@
 //go:build !windows
 
-package backuprepo
+package filelock
 
 import (
 	"errors"
@@ -18,7 +18,7 @@ func lockFile(path string) (func(), error) {
 	if err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		f.Close()
 		if errors.Is(err, unix.EWOULDBLOCK) {
-			return nil, ErrBusy
+			return nil, ErrHeld
 		}
 		return nil, err
 	}

@@ -328,3 +328,98 @@ func TestFormerKeyExplained(t *testing.T) {
 		t.Fatalf("fremdes Paket: %v", err)
 	}
 }
+
+// Dienst und Menü suchen gleichzeitig: Beide laden nacheinander, keiner
+// scheitert, und das Paket ist heil (VM-Probe, 2026-12-30).
+func TestCheckConcurrent(t *testing.T) {
+	src, data, pub, priv := setup(t)
+	pkg := writePackage(t, src, priv, "0.9.17", false)
+	writeChannel(t, src, priv, release.ChannelStable, "0.9.17", pkg, t0)
+	defer func(d time.Duration) { searchPoll = d }(searchPoll)
+	searchPoll = 2 * time.Millisecond
+	cfg := Config{Enabled: true, Channel: release.ChannelStable, Source: src}
+	errs := make(chan error, 8)
+	for range cap(errs) {
+		go func() {
+			k := &Checker{Data: data, Key: pub, Current: "0.9.16"}
+			st, err := k.Check(context.Background(), cfg)
+			if err == nil && st.Available == nil {
+				err = errors.New("Paket nicht gemeldet")
+			}
+			errs <- err
+		}()
+	}
+	for range cap(errs) {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
+	}
+	st, err := LoadStatus(data)
+	if err != nil || st.Available == nil || st.Error != "" {
+		t.Fatalf("Stand %+v, %v", st, err)
+	}
+}
+
+// Die zweite Suche wartet, sagt es einmal und endet mit ihrem Kontext, ohne
+// den Stand der laufenden anzufassen.
+func TestCheckWaits(t *testing.T) {
+	src, data, pub, priv := setup(t)
+	pkg := writePackage(t, src, priv, "0.9.17", false)
+	writeChannel(t, src, priv, release.ChannelStable, "0.9.17", pkg, t0)
+	defer func(d time.Duration) { searchPoll = d }(searchPoll)
+	searchPoll = 2 * time.Millisecond
+	cfg := Config{Enabled: true, Channel: release.ChannelStable, Source: src}
+	unlock, err := LockSearch(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waits := 0
+	k := &Checker{Data: data, Key: pub, Current: "0.9.16", Waiting: func() { waits++ }}
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+	defer cancel()
+	if _, err := k.Check(ctx, cfg); !errors.Is(err, context.DeadlineExceeded) || waits != 1 {
+		t.Fatalf("%v, gewartet gemeldet: %d", err, waits)
+	}
+	if _, err := os.Stat(statusPath(data)); !errors.Is(err, os.ErrNotExist) {
+		t.Error("Stand trotz fremder Suche geschrieben")
+	}
+	unlock()
+	if st, err := k.Check(context.Background(), cfg); err != nil || st.Available == nil || waits != 1 {
+		t.Fatalf("danach %+v, %v, %d", st, err, waits)
+	}
+}
+
+// Nach Update und Rücksprung fehlt das Paket: Es wird nicht mehr angeboten,
+// der Dienst sucht bald neu, und die Suche lädt es wieder.
+func TestMissingPackageAfterRollback(t *testing.T) {
+	src, data, pub, priv := setup(t)
+	pkg := writePackage(t, src, priv, "0.9.17", false)
+	writeChannel(t, src, priv, release.ChannelStable, "0.9.17", pkg, t0)
+	k := &Checker{Data: data, Key: pub, Current: "0.9.16", Now: func() time.Time { return t0 }}
+	cfg := Config{Enabled: true, Channel: release.ChannelStable, Source: src}
+	st, err := k.Check(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	soon := t0.Add(time.Hour)
+	if st.SearchDue("0.9.16", soon) || !st.SearchDue("0.9.16", t0.Add(Interval)) {
+		t.Error("Termin der Suche falsch")
+	}
+	Cleanup(data, "")
+	if st, err = LoadStatus(data); err != nil || st.Available != nil || st.Contents != nil {
+		t.Fatalf("fehlendes Paket angeboten: %+v, %v", st, err)
+	}
+	// Mit der neuen Version ist nichts zu tun, nach dem Rücksprung schon.
+	if st.MissingUpdate("0.9.17") != "" || st.SearchDue("0.9.17", soon) {
+		t.Error("installiertes Paket gilt als fehlend")
+	}
+	if st.MissingUpdate("0.9.16") != "0.9.17" || !st.SearchDue("0.9.16", soon) {
+		t.Error("fehlendes Paket nicht erkannt")
+	}
+	if st, err = k.Check(context.Background(), cfg); err != nil || st.Available == nil || st.Missing != "" {
+		t.Fatalf("neue Suche %+v, %v", st, err)
+	}
+	if st, _ = LoadStatus(data); st.Available == nil {
+		t.Fatal("Paket nicht wieder da")
+	}
+}

@@ -17,7 +17,7 @@
         <td>{{if .First.Equal .Last}}{{localTime .Last}}{{else}}{{localTime .First}} bis {{localTime .Last}}{{end}}{{if .Current}} <span class="badge t-ok">im neuesten Stand</span>{{end}}</td>
         <td><div class="rowbtns">
           <a href="{{.Folder}}" class="btn small-btn">Ordner</a>
-          <form method="post" action="{{.Post}}/herunterladen" class="rowbtns">
+          <form method="post" action="{{.Post}}/herunterladen" data-download class="rowbtns">
             <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="nur" value="{{$p.Path}}">
             <button type="submit" class="btn small-btn">Herunterladen</button>
             {{if $p.Restore}}<button type="submit" class="btn small-btn" formaction="{{.Post}}/zurueckschreiben">Zurückschreiben</button>{{end}}

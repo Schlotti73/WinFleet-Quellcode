@@ -36,7 +36,10 @@ type openSection struct {
 	Stale    []openPC // ohne Suche in den letzten Tagen
 }
 
-type openUpdatesData struct{ Windows, Programs openSection }
+type openUpdatesData struct {
+	Windows, Programs openSection
+	Busy              bool // ein Lauf auf mehreren PCs ist unterwegs
+}
 
 // openList sammelt Updates nach Schlüssel.
 type openList struct {
@@ -154,6 +157,18 @@ func (s *Server) getOpenUpdates(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, "open_updates.html", page{Title: "Offene Updates", Nav: "open", Message: flash(r),
-		Data: buildOpenUpdates(agents, packages, pd, s.Now())})
+	runs, err := s.loadBatches(ctx, fleet{}, []protocol.Name{protocol.CmdRunNow})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	active := 0
+	for _, a := range agents {
+		if a.Status == store.StatusActive {
+			active++
+		}
+	}
+	d := buildOpenUpdates(agents, packages, pd, s.Now())
+	d.Busy = fleetBusy(runs, protocol.CmdRunNow, active)
+	s.render(w, r, http.StatusOK, "open_updates.html", page{Title: "Offene Updates", Nav: "open", Message: flash(r), Data: d})
 }

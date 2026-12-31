@@ -164,6 +164,7 @@ func TestUpdatesNextStep(t *testing.T) {
 	// Ein verfügbarer Server geht vor.
 	e.srv.Data, e.srv.Version = t.TempDir(), "0.8.1"
 	ch := release.Channel{Kind: release.KindChannel, Channel: release.ChannelPreview, Version: "0.8.2", File: release.PackageFile("0.8.2")}
+	putPackage(t, e.srv.Data, ch.File)
 	if err := update.SaveStatus(e.srv.Data, update.Status{CheckedAt: e.now, Available: &ch, Contents: &update.Contents{Version: "0.8.2", Server: true}}); err != nil {
 		t.Fatal(err)
 	}

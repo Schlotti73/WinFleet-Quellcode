@@ -28,12 +28,15 @@
     for (var i = 0; i < f.length; i++) if (changed(f[i])) return true;
     return false;
   }
+  // sending: Ein Formular ist abgeschickt, die Antwort steht aus (ui.js). Ein
+  // Neuladen bräche die Anfrage ab, ein Tausch gäbe den Knopf wieder frei.
+  function sending() { return !!window.wfPending && window.wfPending(); }
   // newServer vergleicht die Version des Servers mit der der Seite. Mit
   // angefangenen Eingaben wartet das Neuladen bis zur nächsten Meldung.
   // session.js ruft es auf Seiten ohne eigene Verbindung auf.
   function newServer(v) {
     if (v) outdated = !!version && v !== version;
-    if (!outdated || document.hidden || started()) return;
+    if (!outdated || document.hidden || started() || sending()) return;
     outdated = false;
     if (main) location.replace(url);
     else location.reload();
@@ -152,7 +155,7 @@
   function refresh() {
     newServer();
     if (document.hidden) { missed = true; return; }
-    if (pressed) { missed = true; return; }
+    if (pressed || sending()) { missed = true; return; }
     if (busy) { again = true; return; }
     busy = true;
     fetch(url, { credentials: "same-origin", cache: "no-store", headers: headers })
@@ -167,7 +170,7 @@
       })
       .then(function (html) {
         if (!html) return;
-        if (pressed) missed = true;
+        if (pressed || sending()) missed = true;
         else apply(html);
       })
       .catch(function () { /* Netz weg: beim nächsten Signal erneut */ })

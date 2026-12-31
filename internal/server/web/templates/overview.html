@@ -6,10 +6,12 @@
     <h1>{{if .Full}}Übersicht{{else}}PCs{{end}}</h1>
     <p class="muted">{{len .PCs}} PCs{{if .Newest}} · neuester Agent {{.Newest}}{{end}}</p>
   </div>
-  <div class="actions">
+  <div class="actions" id="pcs-knoepfe" data-live>
     {{if and .Full .PCs}}
-    <a href="/pcs/alle/windows-update" class="btn" title="Bestätigung mit allen betroffenen PCs folgt">{{template "icon" "play"}}Windows Update auf allen PCs …</a>
-    <a href="/pcs/alle/defender" class="btn" title="Bestätigung mit allen betroffenen PCs folgt">{{template "icon" "play"}}Defender auf allen PCs aktualisieren …</a>
+    {{if .RunBusy}}<button type="button" class="btn" disabled title="Ein Lauf auf mehreren PCs wartet oder läuft; danach ist der Knopf wieder frei">{{template "icon" "play"}}Lauf auf mehreren PCs läuft …</button>
+    {{else}}<a href="/pcs/alle/windows-update" class="btn" title="Bestätigung mit allen betroffenen PCs folgt">{{template "icon" "play"}}Windows Update auf allen PCs …</a>{{end}}
+    {{if .DefenderBusy}}<button type="button" class="btn" disabled title="Ein Defender-Update auf mehreren PCs wartet oder läuft; danach ist der Knopf wieder frei">{{template "icon" "play"}}Defender-Update läuft …</button>
+    {{else}}<a href="/pcs/alle/defender" class="btn" title="Bestätigung mit allen betroffenen PCs folgt">{{template "icon" "play"}}Defender auf allen PCs aktualisieren …</a>{{end}}
     {{end}}
     <a href="/tokens" class="btn">Beitritts-Token erstellen</a>
   </div>
@@ -67,7 +69,7 @@
 <div id="aktionen" data-live>
   {{if .Batches}}
   <section class="card" aria-labelledby="act">
-    <div class="cardhead row"><h2 id="act">Aktionen</h2><span class="muted small">laufende, gerade beendete und solche mit Fehlern</span></div>
+    <div class="cardhead row"><h2 id="act">Aktionen</h2><span class="muted small">laufende, beendete und solche mit Fehlern</span></div>
     {{template "batches" (batchArgs .Batches $.CSRF "/")}}
   </section>
   {{end}}

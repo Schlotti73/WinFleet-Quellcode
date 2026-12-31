@@ -465,6 +465,8 @@ func healthReport(ctx context.Context, data string, o serveOpts, running bool, n
 		switch {
 		case st.Available != nil && release.Compare(st.Available.Version, Version) > 0:
 			fmt.Fprintf(&b, "Update: WinFleet %s verfügbar\n", st.Available.Version)
+		case st.MissingUpdate(Version) != "":
+			fmt.Fprintf(&b, "Update: %s\n", missingText(st.MissingUpdate(Version)))
 		case st.Error != "":
 			fmt.Fprintf(&b, "Update-Suche: %s\n", st.Error)
 		case !st.CheckedAt.IsZero():

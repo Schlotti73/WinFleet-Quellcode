@@ -25,7 +25,7 @@ func TestLiveSectionsOnPages(t *testing.T) {
 	id := e.enroll("BUERO-01", "0.9.0", false)
 
 	pages := map[string][]string{
-		"/":                               {"kacheln", "aufmerksamkeit", "sicherungen", "aktionen", "pcs-liste", "pcrow-" + id},
+		"/":                               {"pcs-knoepfe", "kacheln", "aufmerksamkeit", "sicherungen", "aktionen", "pcs-liste", "pcrow-" + id},
 		"/offene-updates":                 {"windows", "programme"},
 		"/pcs":                            {"pcs-liste", "pcrow-" + id},
 		"/pcs/" + id:                      {"pc-kopf", "pc-hinweise", "pc-zustand", "windows-update", "defender", "sicherung", "pc-regeln", "pc-inventar", "pc-laeufe", "pc-auftraege"},

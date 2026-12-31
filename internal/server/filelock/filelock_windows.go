@@ -1,4 +1,4 @@
-package backuprepo
+package filelock
 
 import (
 	"errors"
@@ -15,7 +15,7 @@ func lockFile(path string) (func(), error) {
 	h, err := windows.CreateFile(p, windows.GENERIC_READ|windows.GENERIC_WRITE, 0, nil,
 		windows.OPEN_ALWAYS, windows.FILE_ATTRIBUTE_NORMAL, 0)
 	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
-		return nil, ErrBusy
+		return nil, ErrHeld
 	}
 	if err != nil {
 		return nil, err

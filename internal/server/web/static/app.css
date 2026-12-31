@@ -325,7 +325,7 @@ input[type=checkbox] { width: 18px; height: 18px; }
 .tbl.files td { padding-top: 5px; padding-bottom: 5px; vertical-align: middle; }
 .nowrap { white-space: nowrap; }
 input[type=date] { min-height: 36px; padding: 0 10px; border: 1px solid var(--field-line); font: inherit; background: var(--field); color: var(--ink); }
-.btn:disabled { opacity: 0.5; cursor: default; }
+.btn:disabled, .btn[aria-disabled=true], .iconbtn[aria-disabled=true] { opacity: 0.5; cursor: default; }
 @media (max-width: 900px) { .explorer { grid-template-columns: minmax(0, 1fr); } .treewrap { max-height: 45vh; } }
 .subhead { margin: 0; padding: 16px 16px 4px; font-size: 14px; font-weight: 650; }
 .fold { border-top: 1px solid var(--line2); }

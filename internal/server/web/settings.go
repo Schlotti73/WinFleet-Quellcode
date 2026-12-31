@@ -659,7 +659,12 @@ func backupCells(sc scopeInfo, rows map[string]settingRow, own []store.Setting) 
 // webSettings sind die Daten der Seite Webinterface.
 type webSettings struct {
 	ActionKeep        int
-	ActionKeepChoices []int
+	ActionKeepChoices []keepChoice
+}
+
+type keepChoice struct {
+	Minutes int
+	Label   string
 }
 
 func (s *Server) getWebSettings(w http.ResponseWriter, r *http.Request) {
@@ -668,12 +673,16 @@ func (s *Server) getWebSettings(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	var choices []keepChoice
+	for _, n := range actionKeepChoices {
+		choices = append(choices, keepChoice{Minutes: n, Label: actionKeepLabel(n)})
+	}
 	msg := ""
 	if r.URL.Query().Get("ok") == "gespeichert" {
 		msg = "Gespeichert. Die Übersicht nutzt die neue Dauer ab sofort."
 	}
 	s.render(w, r, http.StatusOK, "settings_web.html", page{Title: "Webinterface", Nav: "webui", Message: msg,
-		Data: webSettings{ActionKeep: keep, ActionKeepChoices: actionKeepChoices}})
+		Data: webSettings{ActionKeep: keep, ActionKeepChoices: choices}})
 }
 
 // relabel macht eigene Einstellungen eines Bereichs global, damit Resolve

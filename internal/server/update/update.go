@@ -25,6 +25,7 @@ import (
 
 	"github.com/Schlotti73/WinFleet/internal/protocol"
 	"github.com/Schlotti73/WinFleet/internal/release"
+	"github.com/Schlotti73/WinFleet/internal/server/filelock"
 )
 
 // Schlüssel der Einstellungen (global in settings, gehen nicht an die PCs).
@@ -159,6 +160,26 @@ type Status struct {
 	// Available ist ein neueres, heruntergeladenes und geprüftes Paket.
 	Available *release.Channel `json:"available,omitempty"`
 	Contents  *Contents        `json:"contents,omitempty"`
+	// Missing ist die Version eines gemeldeten Pakets, dessen Datei nicht
+	// mehr da ist: Nach einem Update räumt der Server sie weg, nach einem
+	// Rücksprung wäre das Paket aber wieder neuer. LoadStatus setzt es statt
+	// Available, damit nichts angeboten wird, das sich nicht installieren lässt.
+	Missing string `json:"-"`
+}
+
+// MissingUpdate ist die Version eines neueren Pakets als running, das erst
+// eine neue Suche wieder lädt; sonst leer.
+func (st Status) MissingUpdate(running string) string {
+	if st.Missing != "" && release.Compare(st.Missing, running) > 0 {
+		return st.Missing
+	}
+	return ""
+}
+
+// SearchDue meldet, ob der Dienst von selbst suchen soll: nach Interval, nach
+// einem Fehler oder wenn ein neueres Paket fehlt.
+func (st Status) SearchDue(running string, now time.Time) bool {
+	return now.Sub(st.CheckedAt) >= Interval || st.Error != "" || st.MissingUpdate(running) != ""
 }
 
 // Contents beschreibt, was ein geprüftes Paket enthält.
@@ -177,7 +198,8 @@ func Dir(data string) string { return filepath.Join(data, "updates") }
 
 func statusPath(data string) string { return filepath.Join(Dir(data), "status.json") }
 
-// LoadStatus liest den Stand; ohne Datei ist er leer.
+// LoadStatus liest den Stand; ohne Datei ist er leer. Ein Paket, dessen Datei
+// fehlt, steht in Missing statt in Available.
 func LoadStatus(data string) (Status, error) {
 	var st Status
 	b, err := os.ReadFile(statusPath(data))
@@ -187,7 +209,15 @@ func LoadStatus(data string) (Status, error) {
 	if err != nil {
 		return st, err
 	}
-	return st, json.Unmarshal(b, &st)
+	if err := json.Unmarshal(b, &st); err != nil {
+		return st, err
+	}
+	if a := st.Available; a != nil {
+		if _, err := os.Stat(PackagePath(data, *a)); errors.Is(err, os.ErrNotExist) {
+			st.Missing, st.Available, st.Contents = a.Version, nil, nil
+		}
+	}
+	return st, nil
 }
 
 // SaveStatus schreibt den Stand.
@@ -203,7 +233,7 @@ func SaveStatus(data string, st Status) error {
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, statusPath(data))
+	return renameRetry(tmp, statusPath(data))
 }
 
 // Checker prüft auf Updates.
@@ -215,6 +245,9 @@ type Checker struct {
 	Current string              // laufende Version
 	Client  *http.Client
 	Now     func() time.Time
+	// Waiting ruft Check einmal, wenn schon eine andere Suche läuft und es
+	// auf deren Ende wartet; darf nil sein.
+	Waiting func()
 }
 
 // ErrFormerKey: Die Signatur gilt nur unter einem Schlüssel vor dem letzten
@@ -250,12 +283,47 @@ func (k *Checker) now() time.Time {
 	return time.Now()
 }
 
+// searchPoll ist der Abstand, in dem Check auf das Ende einer anderen Suche schaut.
+var searchPoll = 500 * time.Millisecond
+
+// LockSearch nimmt die Sperre der Suche oder liefert sofort filelock.ErrHeld.
+// Wer Pakete lädt oder löscht, hält sie.
+func LockSearch(data string) (unlock func(), err error) {
+	return filelock.Try(filepath.Join(Dir(data), "search.lock"))
+}
+
+// waitSearch wartet auf die Sperre der Suche, bis ctx endet.
+func (k *Checker) waitSearch(ctx context.Context) (func(), error) {
+	for first := true; ; first = false {
+		unlock, err := LockSearch(k.Data)
+		if !errors.Is(err, filelock.ErrHeld) {
+			return unlock, err
+		}
+		if first && k.Waiting != nil {
+			k.Waiting()
+		}
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("eine andere Update-Suche läuft noch: %w", ctx.Err())
+		case <-time.After(searchPoll):
+		}
+	}
+}
+
 // Check fragt die Kanaldatei ab, lädt ein neueres Paket und prüft es. Der
-// Stand wird immer gespeichert, auch bei einem Fehler.
+// Stand wird immer gespeichert, auch bei einem Fehler. Dienst, Menü und
+// Webinterface suchen nie gleichzeitig: Sie lüden sonst in dieselbe Datei
+// (VM-Probe, 2026-12-30). Die zweite Suche wartet und findet das Paket vor.
 func (k *Checker) Check(ctx context.Context, c Config) (Status, error) {
+	unlock, err := k.waitSearch(ctx)
+	if err != nil {
+		st, _ := LoadStatus(k.Data)
+		return st, err
+	}
+	defer unlock()
 	st, _ := LoadStatus(k.Data)
-	st.CheckedAt, st.Error, st.Warning = k.now().UTC(), "", ""
-	err := k.check(ctx, c, &st)
+	st.CheckedAt, st.Error, st.Warning, st.Missing = k.now().UTC(), "", "", ""
+	err = k.check(ctx, c, &st)
 	if err != nil {
 		st.Error = err.Error()
 	}

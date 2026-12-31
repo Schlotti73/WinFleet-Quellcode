@@ -26,6 +26,71 @@ type UpdateHooks struct {
 
 var checking sync.Mutex
 
+// installTimeout begrenzt eine Installation; der Tausch danach zählt nicht mit.
+const installTimeout = 30 * time.Minute
+
+// installRun ist die Installation eines Server-Pakets aus dem Webinterface.
+// Sie läuft im Hintergrund und nicht unter der Anfrage: Lud der Browser die
+// Seite neu oder verließ sie, endete sie sonst mittendrin (Pilot-Server,
+// 2026-12-30). Das Ergebnis bleibt bis zur nächsten oder bis zum Neustart des
+// Dienstes stehen; den Tausch selbst zeigt update.Swap.
+type installRun struct {
+	mu      sync.Mutex
+	running bool
+	result  *installResult
+}
+
+type installResult struct {
+	At     time.Time
+	By     string
+	Output string
+	Error  string
+}
+
+// state liefert, ob eine Installation läuft, und das Ergebnis der letzten.
+func (i *installRun) state() (bool, *installResult) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	return i.running, i.result
+}
+
+// startInstall beginnt die Installation; false, wenn schon eine läuft.
+func (s *Server) startInstall(a store.Actor) bool {
+	i := &s.install
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if i.running {
+		return false
+	}
+	i.running, i.result = true, nil
+	base := s.Background
+	if base == nil {
+		base = context.Background()
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(base, installTimeout)
+		defer cancel()
+		var out bytes.Buffer
+		err := s.Update.Install(ctx, a, &out)
+		res := &installResult{At: s.Now(), By: a.User, Output: out.String()}
+		if err != nil {
+			res.Error = err.Error()
+			s.Log.Warn("Server-Paket installieren", "von", a.User, "err", err)
+		}
+		i.mu.Lock()
+		i.running, i.result = false, res
+		i.mu.Unlock()
+		if s.Live != nil {
+			s.Live.PublishAll()
+		}
+	}()
+	return true
+}
+
+// swapFresh: So lange nach dem Beginn gilt ein Tausch ohne Ergebnis als
+// laufend; danach hat sich der Hilfsprozess nicht mehr gemeldet.
+const swapFresh = 10 * time.Minute
+
 // pathUpdates ist die Seite WinFleet-Updates für Server und Agents (E46).
 const pathUpdates = "/update"
 
@@ -35,15 +100,12 @@ type updatesPage struct {
 	Agents *releasesData
 }
 
-// renderUpdates zeigt die Seite; output ist die Ausgabe einer Installation.
-func (s *Server) renderUpdates(w http.ResponseWriter, r *http.Request, p page, output string) {
+// renderUpdates zeigt die Seite.
+func (s *Server) renderUpdates(w http.ResponseWriter, r *http.Request, p page) {
 	v, err := s.loadUpdate(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
 		return
-	}
-	if v != nil {
-		v.Output = output
 	}
 	d, err := s.loadReleases(r.Context())
 	if err != nil {
@@ -63,8 +125,13 @@ type updateView struct {
 	Swap     *update.Swap
 	SelfSwap bool
 	Busy     bool
-	Output   string
-	Notes    []string
+	// Installing: Eine Installation oder ein Tausch läuft; Install ist das
+	// Ergebnis der letzten Installation aus dem Webinterface.
+	Installing bool
+	Install    *installResult
+	Notes      []string
+	// Missing ist ein bekanntes Update, dessen Paket nicht mehr da ist.
+	Missing string
 }
 
 func (s *Server) updateConfig(ctx context.Context) (update.Config, error) {
@@ -93,7 +160,8 @@ func (s *Server) loadUpdate(ctx context.Context) (*updateView, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &updateView{Status: st, Config: cfg, Running: s.Version, SelfSwap: s.Update.SelfSwap}
+	v := &updateView{Status: st, Config: cfg, Running: s.Version, SelfSwap: s.Update.SelfSwap,
+		Missing: st.MissingUpdate(s.Version)}
 	if st.Available != nil && release.Compare(st.Available.Version, s.Version) <= 0 {
 		v.Status.Available = nil
 	}
@@ -108,6 +176,10 @@ func (s *Server) loadUpdate(ctx context.Context) (*updateView, error) {
 		}
 	}
 	v.Swap, _ = update.LoadSwap(s.Data)
+	v.Installing, v.Install = s.install.state()
+	if v.Swap != nil && v.Swap.Phase == update.PhaseRunning && s.Now().Sub(v.Swap.Started) < swapFresh {
+		v.Installing = true
+	}
 	if !checking.TryLock() {
 		v.Busy = true
 	} else {
@@ -139,10 +211,12 @@ func (s *Server) getUpdate(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Query().Get("ok") {
 	case "suche":
 		msg = "Suche gestartet. Ein Paket wird gleich heruntergeladen und geprüft; das Ergebnis erscheint hier von selbst."
+	case "installation":
+		msg = "Installation gestartet. Sie läuft weiter, auch wenn Sie diese Seite verlassen. Tauscht sich der Server, ist das Webinterface etwa eine Minute nicht erreichbar; danach zeigt diese Seite das Ergebnis von selbst."
 	case "update":
 		msg = "Gespeichert."
 	}
-	s.renderUpdates(w, r, page{Message: msg}, "")
+	s.renderUpdates(w, r, page{Message: msg})
 }
 
 // postUpdateCheck sucht sofort; Laden und Prüfen laufen im Hintergrund.
@@ -167,21 +241,15 @@ func (s *Server) postUpdateCheck(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, pathUpdates+"?ok=suche", http.StatusSeeOther)
 }
 
-// postUpdateInstall installiert das geprüfte Paket, nur per Klick (E30).
+// postUpdateInstall installiert das geprüfte Paket, nur per Klick (E30). Die
+// Arbeit läuft im Hintergrund; ein zweiter Klick startet keine zweite.
 func (s *Server) postUpdateInstall(w http.ResponseWriter, r *http.Request) {
 	if s.Update.Install == nil {
 		s.renderError(w, r, http.StatusNotFound, "Installation nicht verfügbar.")
 		return
 	}
-	var out bytes.Buffer
-	err := s.Update.Install(r.Context(), actor(r), &out)
-	p := page{Refresh: pathUpdates}
-	if err != nil {
-		p.Error = "Installation gescheitert: " + err.Error()
-	} else {
-		p.Message = "Installation gestartet. Tauscht sich der Server, ist das Webinterface etwa eine Minute nicht erreichbar; danach zeigt diese Seite das Ergebnis von selbst."
-	}
-	s.renderUpdates(w, r, p, out.String())
+	s.startInstall(actor(r))
+	http.Redirect(w, r, pathUpdates+"?ok=installation", http.StatusSeeOther)
 }
 
 // postUpdateSettings speichert Suche, Kanal und Quelle.

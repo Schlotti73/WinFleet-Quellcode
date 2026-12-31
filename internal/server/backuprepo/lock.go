@@ -2,8 +2,9 @@ package backuprepo
 
 import (
 	"errors"
-	"os"
 	"path/filepath"
+
+	"github.com/Schlotti73/WinFleet/internal/server/filelock"
 )
 
 // LockFile sperrt die Wartung über Prozessgrenzen hinweg: Dienst und
@@ -18,9 +19,9 @@ var ErrBusy = errors.New("die Wartung des Repositorys läuft gerade in einem and
 // Lock nimmt die Sperre oder liefert sofort ErrBusy. Das System gibt sie
 // frei, wenn der Prozess endet, auch nach einem Absturz.
 func Lock(data string) (unlock func(), err error) {
-	path := filepath.Join(data, filepath.FromSlash(LockFile))
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, err
+	unlock, err = filelock.Try(filepath.Join(data, filepath.FromSlash(LockFile)))
+	if errors.Is(err, filelock.ErrHeld) {
+		return nil, ErrBusy
 	}
-	return lockFile(path)
+	return unlock, err
 }

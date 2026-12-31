@@ -168,8 +168,7 @@ func serverMenu(c *console.IO, o serveOpts) *console.Menu {
 				if err != nil {
 					return err
 				}
-				c.Printf("Suche im Kanal „%s“ unter %s …\n", cfg.Channel, cfg.Source)
-				st, err := newChecker(data).Check(ctx, cfg)
+				st, err := consoleCheck(ctx, data, cfg, os.Stdout)
 				printStatus(os.Stdout, st, cfg)
 				return err
 			}},

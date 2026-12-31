@@ -9,7 +9,7 @@
   {{with .Server}}<div class="actions">
     <form method="post" action="/update/suchen" class="inline-form">
       <input type="hidden" name="csrf" value="{{$csrf}}">
-      <button type="submit" class="btn"{{if .Busy}} disabled{{end}}>{{if .Busy}}Suche läuft …{{else}}Jetzt suchen{{end}}</button>
+      <button type="submit" class="btn"{{if or .Busy .Installing}} disabled{{end}}>{{if .Busy}}Suche läuft …{{else}}Jetzt suchen{{end}}</button>
     </form>
   </div>{{end}}
 </div>
@@ -39,18 +39,20 @@
       <input type="hidden" name="csrf" value="{{$csrf}}">
       <p>{{if .SelfSwap}}Der Server tauscht sich danach selbst: Er sichert vorher Datenbank und Programm, startet neu und springt von allein zurück, wenn der neue Server nicht binnen 2 Minuten antwortet.{{else}}Agent und Setup werden importiert. Das Server-Programm unter Linux oder in Docker bitte von Hand tauschen.{{end}}
       Eine neue Agent-Version wird nur importiert; freigeben und verteilen Sie danach weiter unten.</p>
-      <button type="submit" class="btn primary">Jetzt installieren</button>
+      <button type="submit" class="btn primary"{{if or .Busy .Installing}} disabled{{end}}>{{if .Installing}}Installation läuft …{{else}}Jetzt installieren{{end}}</button>
     </form>
     {{else}}
-    <p>WinFleet <span class="mono">{{.Running}}</span> ist installiert. Kein neueres Paket. {{if .Status.CheckedAt.IsZero}}Noch nie gesucht.{{else}}Zuletzt gesucht {{ago .Status.CheckedAt}}.{{end}}</p>
+    <p>WinFleet <span class="mono">{{.Running}}</span> ist installiert. {{if .Missing}}WinFleet <span class="mono">{{.Missing}}</span> ist bekannt, das Paket liegt aber nicht mehr hier, etwa nach einem Rücksprung. „Jetzt suchen“ lädt es wieder{{if .Config.Enabled}}; sonst holt der Server es binnen einer Stunde selbst{{end}}.{{else}}Kein neueres Paket.{{end}} {{if .Status.CheckedAt.IsZero}}Noch nie gesucht.{{else}}Zuletzt gesucht {{ago .Status.CheckedAt}}.{{end}}</p>
     {{end}}
     {{with .Status.Error}}<p class="alert">Letzte Suche: {{.}}</p>{{end}}
+    {{with .Install}}
+    {{with .Error}}<p class="alert" role="alert"><strong>Installation gescheitert:</strong> {{.}}</p>{{end}}
+    {{if .Output}}<details id="upd-ausgabe"><summary class="muted small">Ausgabe der Installation {{ago .At}}, von {{.By}}</summary><pre class="mono small">{{.Output}}</pre></details>{{end}}
+    {{end}}
     {{with .Swap}}{{if ne .Phase "laeuft"}}<p class="muted small">Letzter Tausch: {{.From}} → {{.To}}, {{if eq .Phase "fertig"}}gelungen{{else if eq .Phase "zurueck"}}gescheitert und zurückgesprungen ({{.Reason}}){{else}}gescheitert ({{.Reason}}){{end}}, {{ago .Finished}}.</p>{{else}}<p class="note">Ein Tausch läuft gerade ({{.From}} → {{.To}}).</p>{{end}}{{end}}
   </div>
 </section>
 </div>
-{{/* Außerhalb des Abschnitts: Die Ausgabe gibt es nur in dieser Antwort. */}}
-{{with .Output}}<section class="card pad" aria-labelledby="ausgabe"><h2 id="ausgabe">Ausgabe der Installation</h2><pre class="mono small">{{.}}</pre></section>{{end}}
 {{end}}
 
 {{with .Agents}}
@@ -119,7 +121,7 @@
 <div id="verteilungen" data-live>
   {{if .Batches}}
   <section class="card" aria-labelledby="batches">
-    <div class="cardhead row"><h2 id="batches">Verteilungen</h2><span class="muted small">laufende, gerade beendete und solche mit Fehlern</span></div>
+    <div class="cardhead row"><h2 id="batches">Verteilungen</h2><span class="muted small">laufende, beendete und solche mit Fehlern</span></div>
     {{template "batches" (batchArgs .Batches $.CSRF "/update")}}
   </section>
   {{end}}

@@ -36,8 +36,11 @@ type overviewData struct {
 	Revoked bool // gesperrte PCs mit anzeigen
 	Hidden  int  // ausgeblendete gesperrte PCs
 	Shown   []pcRow
-	Batches []batch     // Aktionen der letzten 24 Stunden (nur Übersicht)
+	Batches []batch     // sichtbare Aktionen (nur Übersicht)
 	Update  *updateView // Hinweis auf ein Server-Update (nur Übersicht)
+	// Läufe oder Defender-Updates auf mehreren PCs sind unterwegs; so lange
+	// sind die Knöpfe für alle PCs gesperrt.
+	RunBusy, DefenderBusy bool
 }
 
 func (s *Server) getOverview(w http.ResponseWriter, r *http.Request) { s.overview(w, r, true) }
@@ -77,6 +80,13 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request, full bool) {
 			s.fail(w, r, err)
 			return
 		}
+		active := 0
+		for _, p := range f.PCs {
+			if p.Status == store.StatusActive {
+				active++
+			}
+		}
+		d.RunBusy, d.DefenderBusy = fleetBusy(d.Batches, protocol.CmdRunNow, active), fleetBusy(d.Batches, protocol.CmdDefenderUpdate, active)
 		if d.Update, err = s.loadUpdate(r.Context()); err != nil {
 			s.Log.Warn("Stand des Updates", "err", err)
 		}
@@ -238,6 +248,8 @@ type pcData struct {
 	DefenderAuto  string // was der Agent von sich aus mit Defender tut
 	PolicyVersion string
 	Backup        pcBackup // Bereich Sicherung (B4)
+	// Offene Aufträge dieses PCs; ihre Knöpfe sind so lange gesperrt.
+	Open struct{ Run, Reboot, Inventory, Search, Defender bool }
 }
 
 // invRow ist ein Eintrag im Inventar eines PCs. Excluded heißt: Läufe
@@ -360,6 +372,18 @@ func (s *Server) getPC(w http.ResponseWriter, r *http.Request) {
 	if d.Jobs, err = s.Store.ListJobs(ctx, id, 15); err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	for _, o := range []struct {
+		cmd protocol.Name
+		to  *bool
+	}{
+		{protocol.CmdRunNow, &d.Open.Run}, {protocol.CmdSystemReboot, &d.Open.Reboot}, {protocol.CmdInventoryScan, &d.Open.Inventory},
+		{protocol.CmdWUScan, &d.Open.Search}, {protocol.CmdDefenderUpdate, &d.Open.Defender},
+	} {
+		if *o.to, err = s.Store.ActiveJob(ctx, id, o.cmd, s.Now()); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	if d.Live, err = s.buildLive(ctx, id); err != nil {
 		s.fail(w, r, err)

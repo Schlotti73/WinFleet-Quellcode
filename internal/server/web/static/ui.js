@@ -57,6 +57,41 @@
     });
   }
 
+  // Nach dem Absenden sperrt die Seite alle Knöpfe, die etwas ändern, bis
+  // die Antwort da ist. Ein zweiter Klick bräche sonst die laufende Anfrage ab.
+  // Länger laufende Aufträge sperrt der Server selbst (disabled im HTML).
+  // Bewusst aria-disabled statt disabled: Firefox merkt sich disabled über das
+  // Neuladen hinweg, und der Fokus bliebe nicht stehen.
+  // Downloads (data-download) lassen die Seite stehen; dort gilt die Sperre
+  // nur kurz. pending fragt refresh.js ab, damit es so lange nichts tauscht.
+  var pending = false, unlockTimer = 0;
+  window.wfPending = function () { return pending; };
+  var lock = function (on) {
+    var b = document.querySelectorAll('form[method="post"]:not(#logout-form) [type="submit"]');
+    for (var i = 0; i < b.length; i++) {
+      if (on) b[i].setAttribute("aria-disabled", "true");
+      else b[i].removeAttribute("aria-disabled");
+    }
+    pending = on;
+  };
+  document.addEventListener("submit", function (e) {
+    if (!pending || e.target.id === "logout-form") return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+  document.addEventListener("submit", function (e) {
+    var f = e.target, by = e.submitter;
+    if (e.defaultPrevented || (f.getAttribute("method") || "").toLowerCase() !== "post" || f.id === "logout-form") return;
+    var stays = f.hasAttribute("data-download") && !(by && by.hasAttribute("formaction"));
+    lock(true);
+    clearTimeout(unlockTimer);
+    // 90 s: Der Server beendet jede Antwort nach 60 s. Danach kommt keine
+    // mehr, etwa weil jemand das Laden angehalten hat.
+    unlockTimer = setTimeout(function () { lock(false); }, stays ? 3000 : 90000);
+  });
+  // „Zurück“ im Browser zeigt die Seite so, wie sie verlassen wurde.
+  window.addEventListener("pageshow", function (e) { if (e.persisted) lock(false); });
+
   // Kopieren: ein Knopf an jedem Befehl (pre.cmd), aus der Vorlage
   // tpl-copy. Kopiert wird der Text des Befehls; danach zeigt der Knopf
   // kurz einen Haken und copy-status meldet es Screenreadern.
