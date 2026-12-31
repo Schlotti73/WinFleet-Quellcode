@@ -110,6 +110,8 @@ var helpTexts = map[string]helpText{
 				{"Fehlende Größen messen", "Misst auf dem PC die Installationsordner der Programme, für die der Installer keine Größe angibt. Ab Agent 0.10.2."},
 				{"Entfernen … (im Inventar)", "Entfernt ein nicht verwaltetes Programm still mit seinem eigenen Deinstaller, nach Eingabe des Namens. Ein Versuch, höchstens 30 Minuten, kein Neustart. Ab Agent 0.10.2."},
 				{"Inventar aktualisieren", "Der PC liest seine Programme neu ein; sonst geschieht das täglich im Leerlauf und nach jedem Lauf."},
+				{"Ausgewählte installieren …", "Installiert genau die angehakten Windows-Updates, nach einer Bestätigung. Offene sind vorgewählt, Treiber, optionale und Funktionsupdates nicht. Ab Agent 0.11.0."},
+				{"Ausnehmen …", "Öffnet das Formular der Ausnahmen mit diesem Update und diesem PC. Ausgenommene Updates lassen sich nicht auswählen."},
 				{"Jetzt suchen", "Sucht sofort nach Windows-Updates, ohne etwas zu installieren; sonst geschieht das täglich im Leerlauf und bei jedem Lauf."},
 				{"Jetzt ausführen …", "Startet einen Lauf mit den gewählten Teilen (winget, Windows Update, Neustart-Entscheidung). Wird nicht für angemeldete Nutzer verschoben."},
 				{"Neustart …", "Startet den PC neu, angemeldete Nutzer werden 15 Minuten vorher gewarnt. Wirkt auch außerhalb des Wartungsfensters."},
@@ -148,10 +150,15 @@ var helpTexts = map[string]helpText{
 	"open_updates.html": {Title: "Offene Updates", Intro: "Alle offenen Updates über alle PCs, getrennt nach Windows und Programmen.",
 		Sections: []helpSection{
 			{Text: []string{
-				"Gezählt wird, was ein Lauf jetzt einspielen würde: ohne Ausnahmen, ohne Treiber und Funktionsupdates und ohne Pakete, die winget als SYSTEM nicht einspielen kann.",
+				"Als offen zählt, was ein Lauf von selbst einspielen würde: ohne Ausnahmen, ohne Treiber, optionale und Funktionsupdates und ohne Pakete, die winget als SYSTEM nicht einspielen kann.",
 				"Die PCs suchen täglich von selbst. Windows-Updates melden sie ab Agent 0.10.0.",
 			}},
-			{Title: "Knöpfe", Text: []string{"Sie öffnen die Bestätigung mit den betroffenen PCs und nur dem passenden Teil. Der Lauf spielt dort alle offenen Updates dieses Teils ein, nicht nur ein einzelnes."}},
+			{Title: "Windows-Updates auswählen", Text: []string{
+				"„Ausgewählte installieren …“ öffnet die Bestätigung mit den angehakten Updates je PC. Installiert werden genau diese; was Sie abwählen, holt der nächste geplante Lauf nach, wenn es ein offenes Update ist. Dauerhaft verhindert es nur eine Ausnahme.",
+				"Der Block „Optional“ zeigt Treiber, optionale Updates, Funktionsupdates (eine neue Windows-Version) und Sonstiges mit der Bezeichnung von Microsoft. Davon installiert WinFleet nie etwas von selbst.",
+				"Auswählen geht ab Agent 0.11.0.",
+			}},
+			{Title: "Programme", Text: []string{"Der Knopf öffnet die Bestätigung mit den betroffenen PCs. Der Lauf spielt dort alle offenen Programm-Updates ein, nicht nur ein einzelnes."}},
 			{Title: "Automatik von Windows", Text: []string{"WinFleet schaltet die automatische Installation durch Windows ab, damit Wartungsfenster und Ausnahmen gelten. Ob das auf einem PC wirkt, steht dort unter „Windows Update“."}},
 		}},
 	"confirm.html": {Title: "Bestätigen", Sections: []helpSection{helpConfirm}},
@@ -160,6 +167,18 @@ var helpTexts = map[string]helpText{
 			helpConfirm,
 			{Text: []string{
 				"Offline-PCs bekommen den Auftrag, sobald sie sich melden; nach der genannten Laufzeit verfällt er. Ein Lauf auf einem PC, der schon arbeitet, wartet in dessen Warteschlange.",
+			}},
+		}},
+	"wu_choice.html": {Title: "Ausgewählte Updates installieren", Intro: "Letzte Prüfung vor dem Start: welche Updates auf welchen PCs.",
+		Sections: []helpSection{
+			{Text: []string{
+				"Jeder PC bekommt genau die Updates, die in seiner Zeile stehen. PCs ohne Häkchen lässt WinFleet aus.",
+				"Offline-PCs bekommen den Auftrag, sobald sie sich melden; nach 2 Stunden verfällt er.",
+				"Bietet Windows Update ein gewähltes Update nicht mehr an, steht das im Bericht des Laufs.",
+			}},
+			{Title: "Funktionsupdate", Text: []string{
+				"Es installiert eine neue Windows-Version. WinFleet zeigt je PC die letzte Sicherung und warnt, wenn sie älter als 2 Tage ist oder fehlt.",
+				"Es kommt immer zuletzt und nie, solange ein Neustart aussteht. Darf der PC selbst neu starten, geht es danach im selben Lauf weiter; sonst bleibt es übersprungen. Dann neu starten und erneut auswählen.",
 			}},
 		}},
 	"groups.html": {Title: "Gruppen", Intro: "Gruppen fassen PCs für gemeinsame Einstellungen und Ausnahmen zusammen.",
@@ -286,7 +305,7 @@ var helpTexts = map[string]helpText{
 	"exclusions.html": {Title: "Ausnahmen", Intro: "Pakete und Windows-Updates, die nicht installiert werden sollen, oder Freigaben, die eine Ausnahme aufheben.",
 		Sections: []helpSection{
 			{Title: "Neue Regel", Terms: []helpTerm{
-				{"Art und Ziel", "Paket mit winget-ID (etwa Mozilla.Firefox) oder Windows-Update mit KB-Nummer. Beim Tippen schlägt das Feld die Pakete aus dem Inventar vor."},
+				{"Art und Ziel", "Paket mit winget-ID (etwa Mozilla.Firefox) oder Windows-Update mit KB-Nummer. Beim Tippen schlägt das Feld die Pakete aus dem Inventar vor. Treiber und andere Updates ohne KB-Nummer nimmt „Ausnehmen …“ an der Zeile des Updates aus; das gilt nur für genau diese Fassung, eine neuere hat eine andere Kennung."},
 				{"Wirkung", "„ausnehmen“ sperrt das Update; „freigeben“ hebt eine allgemeinere Ausnahme für diesen Bereich auf."},
 				{"Bereich", "Global, eine Gruppe oder ein PC. Die spezifischere Regel gewinnt."},
 				{"gilt bis", "Optional. Danach zählt die Regel nicht mehr und der PC spielt das Update beim nächsten Lauf ein."},

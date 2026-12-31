@@ -133,11 +133,11 @@
   }
 
   // Alle markieren: Das Häkchen im Tabellenkopf (data-select-all) setzt
-  // die Häkchen name="id" oder "pfad" derselben Tabelle. Sind nur manche markiert,
+  // die Häkchen name="id", "pfad" oder "update" derselben Tabelle. Sind nur manche markiert,
   // zeigt es einen Strich (indeterminate). Ohne JavaScript bleibt es
   // verborgen, weil es dann nichts tun könnte.
   var pcBoxes = function (table) {
-    return table.querySelectorAll('tbody input[type="checkbox"][name="id"], tbody input[type="checkbox"][name="pfad"]');
+    return table.querySelectorAll('tbody input[type="checkbox"][name="id"], tbody input[type="checkbox"][name="pfad"], tbody input[type="checkbox"][name="update"]');
   };
   var syncAll = function (table) {
     var all = table ? table.querySelector("input[data-select-all]") : null;
@@ -192,7 +192,7 @@
       var boxes = pcBoxes(table);
       for (var i = 0; i < boxes.length; i++) boxes[i].checked = t.checked;
       t.indeterminate = false;
-    } else if (t.name === "id" || t.name === "pfad") {
+    } else if (t.name === "id" || t.name === "pfad" || t.name === "update") {
       syncAll(table);
     }
   });

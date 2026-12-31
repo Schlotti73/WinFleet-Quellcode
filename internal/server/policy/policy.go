@@ -317,6 +317,15 @@ func (e Effective) ForVersion(v string) Effective {
 		e.Policy.Tray = protocol.TrayOff
 		withheld[KeyTray] = protocol.MinAgentTray
 	}
+	if release.Compare(v, protocol.MinAgentUpdateChoice) < 0 {
+		// Ausnahmen nach UpdateID: Ältere Agents melden diese Kennung nicht
+		// und installieren Treiber und Optionales nie, ihnen fehlt also nichts.
+		all := e.Policy.Exclusions
+		e.Policy.Exclusions = slices.DeleteFunc(slices.Clone(all), func(x protocol.Exclusion) bool { return x.Kind == protocol.ExclusionUpdate })
+		if len(e.Policy.Exclusions) != len(all) {
+			e.Policy.Version = e.Policy.Hash()
+		}
+	}
 	if len(withheld) > 0 {
 		e.Policy.Version = e.Policy.Hash()
 		e.Withheld = withheld

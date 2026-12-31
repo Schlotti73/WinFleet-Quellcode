@@ -1,0 +1,55 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Data}}
+{{$one := eq (len .PCs) 1}}
+<section class="card pad confirm wide" aria-labelledby="ch">
+  <h1 id="ch">{{if .PCs}}{{.Updates}} {{if eq .Updates 1}}Update{{else}}Updates{{end}} auf {{len .PCs}} {{if $one}}PC{{else}}PCs{{end}} installieren?{{else}}Hier lässt sich nichts installieren{{end}}</h1>
+  {{if .Blocked}}
+  <div class="alert"><p>Nicht möglich:</p><ul class="plain">{{range .Blocked}}<li>{{.}}</li>{{end}}</ul></div>
+  {{end}}
+  {{if .PCs}}
+  <p>Die Installation startet sofort, auch wenn jemand angemeldet ist, und umfasst genau die Updates in dieser Liste. Ihre Lizenzbedingungen werden dabei angenommen.</p>
+  {{if .Drivers}}<p class="muted small">Treiber laufen still und nacheinander. Bildschirm, Ton oder Netzwerk können dabei kurz aussetzen.</p>{{end}}
+  {{if .Offline}}<p class="muted small">{{.Offline}} davon offline: Der Auftrag wartet, bis sich der PC meldet, und verfällt nach {{.Lifetime}}.</p>{{end}}
+  <form method="post" action="/pcs/updates/start" class="form">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <input type="hidden" name="zurueck" value="{{.Back}}">
+    <div class="scroll"><table class="tbl">
+      <thead><tr><th class="tick">{{if not $one}}<input type="checkbox" data-select-all hidden title="Alle PCs markieren" aria-label="Alle PCs markieren">{{end}}<span class="sr">Auswahl</span></th><th>PC</th><th>Updates</th><th>Neustart, falls nötig</th></tr></thead>
+      <tbody>
+        {{range .PCs}}{{$id := .ID}}
+        <tr>
+          <td>{{if .Running}}{{else if $one}}<input type="hidden" name="id" value="{{.ID}}">{{else}}<input type="checkbox" name="id" value="{{.ID}}" checked aria-label="{{.Hostname}} auswählen">{{end}}</td>
+          <td><span class="strong">{{.Hostname}}</span>
+            {{if .Offline}}<div><span class="badge t-off">offline</span></div>{{end}}
+            {{if .Running}}<div><span class="badge t-run">Lauf schon offen, wird übersprungen</span></div>{{end}}
+            {{if .Backup}}<div class="small">{{if .BackupOld}}<span class="badge t-warn">{{.Backup}}</span>{{else}}<span class="muted">{{.Backup}}</span>{{end}}</div>{{end}}</td>
+          <td><ul class="plain">{{range .Updates}}<li>{{if eq .Kind "feature"}}<span class="badge t-warn">{{.Label}}</span> {{else if .Extra}}<span class="badge t-off">{{.Label}}</span> {{end}}{{.Title}}{{with .Facts}} <span class="muted small">({{.}})</span>{{end}}<input type="hidden" name="wahl" value="{{$id}} {{.UpdateID}}"></li>{{end}}</ul></td>
+          <td class="small">{{.Reboot}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table></div>
+    <p class="muted small">Von selbst startet ein PC nur im Wartungsfenster neu. Sonst bleibt der Neustart ausstehend; dann „Neustart …“ auf der PC-Seite.</p>
+    {{if .Feature}}
+    <div class="alert">
+      <p class="strong">Ein Funktionsupdate installiert eine neue Windows-Version.</p>
+      <ul class="plain">
+        <li>Es dauert oft über eine Stunde und braucht einen Neustart, bei dem der PC längere Zeit nicht nutzbar ist.</li>
+        <li>Programme und Treiber können danach Probleme machen. Zurück geht es nur am PC selbst und nur wenige Tage lang.</li>
+        <li>Vorher sollte eine aktuelle Sicherung da sein; der Stand steht oben am PC.{{if gt .Feature 1}} Beginnen Sie mit einem PC und nehmen Sie bei den anderen das Häkchen heraus.{{end}}</li>
+      </ul>
+    </div>
+    <label class="check"><input type="checkbox" name="verstanden" value="1" required> Ich habe verstanden</label>
+    {{end}}
+    <div class="row-tight">
+      <a href="{{.Back}}" class="btn">Abbrechen</a>
+      <button type="submit" class="btn primary"{{if eq .Startable 0}} disabled title="Auf diesen PCs ist schon ein Lauf offen"{{end}}>{{if $one}}Jetzt installieren{{else}}Auf den markierten PCs installieren{{end}}</button>
+    </div>
+  </form>
+  {{else}}
+  <p><a href="{{.Back}}" class="btn">Zurück</a></p>
+  {{end}}
+</section>
+{{end}}
+{{end}}

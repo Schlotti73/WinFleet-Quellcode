@@ -26,7 +26,7 @@
     <fieldset class="parts">
       <legend>Teile</legend>
       <label class="check"><input type="checkbox" name="teil" value="winget"{{if or (not $parts) (index $parts "winget")}} checked{{end}}> Programme aus winget aktualisieren</label>
-      <label class="check"><input type="checkbox" name="teil" value="wu"{{if or (not $parts) (index $parts "wu")}} checked{{end}}> Windows Update (Sicherheit, kritisch, Rollups; nie Treiber oder Funktionsupdates)</label>
+      <label class="check"><input type="checkbox" name="teil" value="wu"{{if or (not $parts) (index $parts "wu")}} checked{{end}}> Windows Update (Sicherheit, kritisch, Rollups; Treiber, optionale und Funktionsupdates nur über die Auswahl unter „Offene Updates“)</label>
       <label class="check"><input type="checkbox" name="teil" value="reboot"{{if or (not $parts) (index $parts "reboot")}} checked{{end}}> Neustart nach der Regel des PCs <span class="small muted">(automatisch nur im Wartungsfenster; sonst bleibt er ausstehend, dann „Neustart …“ auf der PC-Seite)</span></label>
     </fieldset>
     {{end}}

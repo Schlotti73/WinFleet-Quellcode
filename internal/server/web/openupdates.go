@@ -13,8 +13,8 @@ import (
 )
 
 // Seite „Offene Updates“ (E36): je Update die betroffenen PCs, getrennt nach
-// Windows und Programmen. Gezählt wird wie in der Übersicht: ohne Ausnahmen
-// und ohne das, was WinFleet nie installiert.
+// Windows und Programmen. Gezählt wird wie in der Übersicht: ohne Ausnahmen.
+// Was WinFleet nur auf Auswahl installiert (E48), steht im Block „Optional“.
 
 type openPC struct {
 	ID, Name string
@@ -27,6 +27,12 @@ type openUpdate struct {
 	KBs      []string
 	Versions []string // verfügbare Versionen, nur bei Programmen
 	PCs      []openPC
+	// Nur bei Windows-Updates: Row ist die Meldung des ersten PCs, Choosable
+	// die Zahl der PCs, auf denen es sich auswählen lässt, Blocked der Grund,
+	// wenn das auf keinem geht.
+	Row       windowsRow
+	Choosable int
+	Blocked   string
 }
 
 type openSection struct {
@@ -38,6 +44,9 @@ type openSection struct {
 
 type openUpdatesData struct {
 	Windows, Programs openSection
+	Optional          openSection // nur auf Auswahl (E48)
+	CanChoose         bool
+	Old               []openPC // offene Windows-Updates, aber Agent ohne Auswahl
 	Busy              bool // ein Lauf auf mehreren PCs ist unterwegs
 }
 
@@ -85,7 +94,9 @@ func (l *openList) section() openSection {
 }
 
 func buildOpenUpdates(agents []store.Agent, packages []store.OpenPackage, pd policy.Data, now time.Time) openUpdatesData {
-	var windows, programs openList
+	var windows, optional, programs openList
+	var tooOld []openPC
+	canChoose := false
 	var winExcl, progExcl int
 	var winStale, progStale []openPC
 	perAgent := map[string][]store.OpenPackage{}
@@ -104,14 +115,26 @@ func buildOpenUpdates(agents []store.Agent, packages []store.OpenPackage, pd pol
 			checked = a.Updates.CheckedAt
 			if !checked.IsZero() {
 				for _, u := range a.Updates.Updates {
-					if u.Skipped != "" {
+					row, to := classifyWindows(a, u, pol, now), &windows
+					if row.Extra {
+						to = &optional
+					}
+					if row.Excluded {
+						if !row.Extra {
+							winExcl++
+						}
 						continue
 					}
-					if ok, _ := pol.ExcludedUpdate(u, now); ok {
-						winExcl++
-						continue
+					x := to.add(u.ID, openUpdate{ID: u.ID, Title: u.Title, KBs: u.KBs, Row: row, Blocked: row.Blocked}, pc)
+					if row.Choosable() {
+						if x.Choosable == 0 {
+							x.Row = row // mit UpdateID, für „Ausnehmen …“
+						}
+						x.Choosable++
+						x.Blocked, canChoose = "", true
+					} else if !row.Extra && (len(tooOld) == 0 || tooOld[len(tooOld)-1].ID != a.ID) {
+						tooOld = append(tooOld, pc)
 					}
-					windows.add(u.ID, openUpdate{ID: u.ID, Title: u.Title, KBs: u.KBs}, pc)
 				}
 			}
 		}
@@ -134,7 +157,8 @@ func buildOpenUpdates(agents []store.Agent, packages []store.OpenPackage, pd pol
 			progStale = append(progStale, pc)
 		}
 	}
-	d := openUpdatesData{Windows: windows.section(), Programs: programs.section()}
+	d := openUpdatesData{Windows: windows.section(), Optional: optional.section(), Programs: programs.section(), CanChoose: canChoose, Old: tooOld}
+	slices.SortFunc(d.Old, byName)
 	d.Windows.Excluded, d.Windows.Stale = winExcl, winStale
 	d.Programs.Excluded, d.Programs.Stale = progExcl, progStale
 	return d

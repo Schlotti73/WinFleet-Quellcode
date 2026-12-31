@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -27,6 +28,7 @@ func Pending(updates []Update, done map[string]bool) []protocol.PendingUpdate {
 		if done[u.ID] {
 			continue
 		}
+		extras(&u, d.Update)
 		for _, kb := range d.Update.KBs {
 			if protocol.ValidKB(kb) && !slices.Contains(u.KBs, kb) && len(u.KBs) < 20 {
 				u.KBs = append(u.KBs, kb)
@@ -35,6 +37,27 @@ func Pending(updates []Update, done map[string]bool) []protocol.PendingUpdate {
 		out = append(out, u)
 	}
 	return out
+}
+
+// extras ergänzt die Angaben für die Auswahl (E48). Was die Prüfung nicht
+// bestünde, bleibt leer: Ein einzelner krummer Treiber darf nicht den ganzen
+// Stand ungültig machen.
+func extras(u *protocol.PendingUpdate, from Update) {
+	if id := strings.ToLower(from.UpdateID); protocol.ValidUpdateID(id) {
+		u.UpdateID = id
+	}
+	u.Kind, u.UserInput = from.Kind(), from.CanRequestUserInput
+	u.Category = clip(protocol.CleanField(from.classification()), 100)
+	if from.MaxDownloadSize > 0 && from.MaxDownloadSize < 1<<50 {
+		u.Size = int64(from.MaxDownloadSize)
+	}
+	if u.Kind != protocol.UpdateDriver {
+		return
+	}
+	u.Maker, u.Model = clip(protocol.CleanField(from.DriverMaker), 100), clip(protocol.CleanField(from.DriverModel), 200)
+	if _, err := time.Parse(time.DateOnly, from.DriverDate); err == nil {
+		u.Date = from.DriverDate
+	}
 }
 
 type statusFile struct {

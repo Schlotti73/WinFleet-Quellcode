@@ -735,6 +735,9 @@ func (s *Server) loadExclusions(r *http.Request, in exclusionInput) (exclusionsD
 	for _, a := range d.Agents {
 		host[a.ID] = a.Hostname
 	}
+	if in.Kind == protocol.ExclusionUpdate {
+		d.Title = updateTitle(d.Agents, in.Target)
+	}
 	now := s.Now()
 	for _, rule := range rules {
 		row := exclusionRow{ExclusionRule: rule, Expired: !rule.Until.IsZero() && !now.Before(rule.Until)}
@@ -759,12 +762,37 @@ func (s *Server) getExclusions(w http.ResponseWriter, r *http.Request) {
 	if scope == "" || len(scope) > 100 {
 		scope = "global"
 	}
-	d, err := s.loadExclusions(r, exclusionInput{Kind: protocol.ExclusionPackage, Action: "exclude", Scope: scope})
+	// „Ausnehmen“ an einer Zeile der Windows-Updates füllt Art und Ziel aus;
+	// geprüft wird wie jede Eingabe erst beim Anlegen.
+	in := exclusionInput{Kind: protocol.ExclusionPackage, Action: "exclude", Scope: scope}
+	if kind, target := r.URL.Query().Get("art"), r.URL.Query().Get("ziel"); exclusionKinds[kind] != "" && len(target) <= 130 {
+		in.Kind, in.Target = kind, target
+	}
+	d, err := s.loadExclusions(r, in)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	s.render(w, r, http.StatusOK, "exclusions.html", page{Title: "Ausnahmen", Nav: "exclusions", Message: flash(r), Data: d})
+}
+
+// exclusionKinds benennt die Arten von Ausnahmen.
+var exclusionKinds = map[string]string{protocol.ExclusionPackage: "Paket", protocol.ExclusionKB: "Update", protocol.ExclusionUpdate: "Update"}
+
+// updateTitle liefert den Titel zu einer UpdateID, wie ihn ein PC gemeldet
+// hat; leer, wenn gerade keinem PC dieses Update angeboten wird.
+func updateTitle(agents []store.Agent, id string) string {
+	for _, a := range agents {
+		if a.Updates == nil {
+			continue
+		}
+		for _, u := range a.Updates.Updates {
+			if u.UpdateID == id {
+				return u.Describe()
+			}
+		}
+	}
+	return ""
 }
 
 type exclusionsData struct {
@@ -774,6 +802,7 @@ type exclusionsData struct {
 	Packages []store.PackageSummary // Vorschläge fürs Ziel
 	Form     exclusionInput
 	Edit     exclusionRow // nur beim Bearbeiten
+	Title    string       // Titel des vorgewählten Updates
 }
 
 // maxTargetChoices begrenzt die Vorschläge fürs Ziel einer Ausnahme.
@@ -805,6 +834,9 @@ func (s *Server) parseExclusion(in exclusionInput, keep time.Time) (store.Exclus
 		if !strings.HasPrefix(rule.Target, "KB") {
 			rule.Target = "KB" + rule.Target
 		}
+	}
+	if rule.Kind == protocol.ExclusionUpdate {
+		rule.Target = strings.ToLower(rule.Target)
 	}
 	scope, id, _ := strings.Cut(in.Scope, ":")
 	rule.Scope, rule.ScopeID = scope, id
@@ -859,6 +891,10 @@ func (s *Server) postExclusion(w http.ResponseWriter, r *http.Request) {
 		fail(msg)
 		return
 	}
+	if err := s.labelRule(r, &rule, store.ExclusionRule{}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	if _, err := s.Store.AddExclusion(r.Context(), actor(r), rule, s.Now()); err != nil {
 		if msg := exclusionStoreError(err); msg != "" {
 			fail(msg)
@@ -871,6 +907,23 @@ func (s *Server) postExclusion(w http.ResponseWriter, r *http.Request) {
 		s.Agents.PolicyChanged()
 	}
 	http.Redirect(w, r, "/ausnahmen?ok=ausnahme", http.StatusSeeOther)
+}
+
+// labelRule merkt sich den Titel zur UpdateID, denn später bietet ihn
+// vielleicht kein PC mehr an. old ist die Regel vor dem Bearbeiten.
+func (s *Server) labelRule(r *http.Request, rule *store.ExclusionRule, old store.ExclusionRule) error {
+	if rule.Kind != protocol.ExclusionUpdate {
+		return nil
+	}
+	agents, err := s.Store.ListAgents(r.Context())
+	if err != nil {
+		return err
+	}
+	rule.Label = updateTitle(agents, rule.Target)
+	if rule.Label == "" && old.Kind == rule.Kind && old.Target == rule.Target {
+		rule.Label = old.Label
+	}
+	return nil
 }
 
 func ruleInput(x store.ExclusionRule) exclusionInput {
@@ -908,6 +961,10 @@ func (s *Server) postExclusionEdit(w http.ResponseWriter, r *http.Request) {
 	rule, msg := s.parseExclusion(in, x.Until)
 	if msg != "" {
 		s.renderExclusionEdit(w, r, http.StatusUnprocessableEntity, x, in, msg)
+		return
+	}
+	if err := s.labelRule(r, &rule, x.ExclusionRule); err != nil {
+		s.fail(w, r, err)
 		return
 	}
 	if err := s.Store.UpdateExclusion(r.Context(), actor(r), x.ID, rule, s.Now()); err != nil {
@@ -972,7 +1029,7 @@ func (s *Server) getExclusionDelete(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "confirm.html", page{Title: "Ausnahme löschen", Nav: "exclusions", Data: confirmData{
 		Heading: what + " löschen?",
 		Text:    "Für den Bereich gilt danach wieder, was allgemeiner eingestellt ist. Die PCs übernehmen das bei ihrer nächsten Verbindung.",
-		Targets: []string{fmt.Sprintf("%s %s (%s)", map[string]string{"package": "Paket", "kb": "Update"}[x.Kind], x.Target, x.ScopeLabel)},
+		Targets: []string{fmt.Sprintf("%s %s (%s)", exclusionKinds[x.Kind], x.Target, x.ScopeLabel)},
 		Action:  fmt.Sprintf("/ausnahmen/%d/loeschen", x.ID), Button: what + " löschen", Cancel: "/ausnahmen",
 	}})
 }

@@ -132,7 +132,7 @@ func TestWindowsUpdatesInOverview(t *testing.T) {
 
 	body := e.do("GET", "/", nil).Body.String()
 	for _, want := range []string{`<div class="tlabel">Offene Windows-Updates</div><div class="tvalue">1</div><div class="muted small">auf 1 PC, 1 PC ohne aktuelle Suche</div>`,
-		`#windows-update">1</a> <span class="muted small">+1 ausgenommen</span>`, "Noch keine Suche gemeldet"} {
+		`#windows-update">1</a> <span class="muted small">+1 ausgenommen</span>`, "+1 optional", "Noch keine Suche gemeldet"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("Übersicht ohne %q", want)
 		}
@@ -143,7 +143,7 @@ func TestWindowsUpdatesInOverview(t *testing.T) {
 	}
 
 	body = e.do("GET", "/pcs/"+a1, nil).Body.String()
-	for _, want := range []string{"1 offen, 1 ausgenommen", "Kumulatives Update &lt;b&gt;", "Funktionsupdate, installiert WinFleet nie", `<span class="badge t-warn">offen</span>`} {
+	for _, want := range []string{"1 offen, 1 ausgenommen, 1 optional", "Kumulatives Update &lt;b&gt;", `<span class="badge t-off">Funktionsupdate</span>`, "auswählbar ab Agent 0.11.0", `<span class="badge t-warn">offen</span>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("PC-Seite ohne %q", want)
 		}

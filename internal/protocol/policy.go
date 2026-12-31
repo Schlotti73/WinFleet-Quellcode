@@ -36,6 +36,10 @@ const (
 const (
 	ExclusionPackage = "package"
 	ExclusionKB      = "kb"
+	// ExclusionUpdate nennt eine UpdateID von Microsoft, für Updates ohne
+	// KB-Nummer wie Treiber (E48). Nur für Agents ab MinAgentUpdateChoice,
+	// ältere lehnen die ganze Policy ab.
+	ExclusionUpdate = "update"
 
 	SourceGlobal = "global"
 	SourceGroup  = "group"
@@ -183,6 +187,10 @@ func ValidateExclusion(e Exclusion) error {
 	case ExclusionKB:
 		if !ValidKB(e.Target) {
 			return fmt.Errorf("target: %q ist keine KB-Nummer", truncate(e.Target))
+		}
+	case ExclusionUpdate:
+		if !ValidUpdateID(e.Target) {
+			return fmt.Errorf("target: %q ist keine UpdateID", truncate(e.Target))
 		}
 	default:
 		return fmt.Errorf("kind: %q unbekannt", truncate(e.Kind))

@@ -3,6 +3,7 @@ package protocol
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -46,6 +47,64 @@ type PendingUpdate struct {
 	KBs     []string `json:"kbs,omitempty"`
 	Title   string   `json:"title"`
 	Skipped string   `json:"skipped,omitempty"`
+
+	// Ab MinAgentUpdateChoice (E48). Ältere Agents lassen alles leer, ältere
+	// Server lesen darüber hinweg. UpdateID ist die volle Kennung von
+	// Microsoft, nach ihr wird ausgewählt. Kind ist leer bei normalen Updates.
+	UpdateID  string `json:"update_id,omitempty"`
+	Kind      string `json:"kind,omitempty"`
+	Category  string `json:"category,omitempty"`   // Klassifizierung laut Microsoft
+	Size      int64  `json:"size,omitempty"`       // Obergrenze des Downloads
+	UserInput bool   `json:"user_input,omitempty"` // kann eine Eingabe verlangen
+	Maker     string `json:"maker,omitempty"`      // nur Treiber
+	Model     string `json:"model,omitempty"`      // nur Treiber: Gerät
+	Date      string `json:"date,omitempty"`       // nur Treiber: JJJJ-MM-TT
+}
+
+// MinAgentUpdateChoice ist die erste Agent-Version, die optionale Updates und
+// Treiber meldet und ausgewählte Updates installiert (E48).
+const MinAgentUpdateChoice = "0.11.0"
+
+// Arten von Updates, die nie automatisch installiert werden (E48).
+const (
+	UpdateOptional = "optional"
+	UpdateDriver   = "driver"
+	UpdateFeature  = "feature"
+	UpdateOther    = "other"
+)
+
+var reUpdateID = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
+
+// ValidUpdateID prüft eine UpdateID von Microsoft (kleingeschrieben).
+func ValidUpdateID(s string) bool { return reUpdateID.MatchString(s) }
+
+// Describe ist der Titel, bei Treibern mit dem Gerät: Hersteller nennen alle
+// ihre Treiber oft gleich.
+func (u PendingUpdate) Describe() string {
+	if u.Model == "" || strings.Contains(u.Title, u.Model) {
+		return u.Title
+	}
+	return u.Title + " · " + u.Model
+}
+
+// NeedsUser meldet, dass sich das Update nicht aus der Ferne installieren
+// lässt, weil es eine Eingabe verlangen kann. Treiber melden das fast immer
+// und laufen trotzdem still, sie sind davon ausgenommen (E48).
+func (u PendingUpdate) NeedsUser() bool { return u.UserInput && u.Kind != UpdateDriver }
+
+func (u PendingUpdate) validExtras() bool {
+	switch u.Kind {
+	case "", UpdateOptional, UpdateDriver, UpdateFeature, UpdateOther:
+	default:
+		return false
+	}
+	if u.Date != "" {
+		if _, err := time.Parse(time.DateOnly, u.Date); err != nil {
+			return false
+		}
+	}
+	return (u.UpdateID == "" || ValidUpdateID(u.UpdateID)) && u.Size >= 0 &&
+		updateText(u.Category, 100) && updateText(u.Maker, 100) && updateText(u.Model, 200)
 }
 
 // Validate prüft Form und Grenzen. Die Felder kommen vom PC und erscheinen im
@@ -67,6 +126,9 @@ func (s UpdateStatus) Validate() error {
 		if strings.TrimSpace(u.ID) == "" || !updateText(u.ID, 64) || !updateText(u.Title, MaxInventoryField) || !updateText(u.Skipped, 64) {
 			return fmt.Errorf("updates[%d]: Feld leer, zu lang, kein UTF-8 oder Steuerzeichen", i)
 		}
+		if !u.validExtras() {
+			return fmt.Errorf("updates[%d]: Kennung, Art oder Angaben zum Treiber ungültig", i)
+		}
 		if len(u.KBs) > maxUpdateKBs {
 			return fmt.Errorf("updates[%d]: zu viele KB-Nummern", i)
 		}
@@ -84,12 +146,15 @@ func updateText(s string, limit int) bool {
 }
 
 // ExcludedUpdate meldet, ob eine Ausnahme das Update sperrt. Es genügt eine
-// seiner KB-Nummern, wie beim Filter im Agent.
+// seiner KB-Nummern oder seine UpdateID, wie beim Filter im Agent.
 func (p Policy) ExcludedUpdate(u PendingUpdate, now time.Time) (bool, Exclusion) {
 	for _, kb := range u.KBs {
 		if ok, e := p.Excluded(ExclusionKB, kb, now); ok {
 			return true, e
 		}
+	}
+	if u.UpdateID != "" {
+		return p.Excluded(ExclusionUpdate, u.UpdateID, now)
 	}
 	return false, Exclusion{}
 }

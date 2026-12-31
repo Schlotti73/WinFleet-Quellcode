@@ -100,7 +100,7 @@
     <div>
       <h2 id="wu-title">Windows Update</h2>
       {{with $pc.Agent.Updates}}
-      <p class="muted small">{{if .CheckedAt.IsZero}}noch keine erfolgreiche Suche{{else}}zuletzt gesucht {{ago .CheckedAt}} · {{$pc.Windows}} offen{{if $pc.WindowsExcl}}, {{$pc.WindowsExcl}} ausgenommen{{end}}{{end}}</p>
+      <p class="muted small">{{if .CheckedAt.IsZero}}noch keine erfolgreiche Suche{{else}}zuletzt gesucht {{ago .CheckedAt}} · {{$pc.Windows}} offen{{if $pc.WindowsExcl}}, {{$pc.WindowsExcl}} ausgenommen{{end}}{{if $pc.WindowsExtra}}, {{$pc.WindowsExtra}} optional{{end}}{{end}}</p>
       {{else}}
       <p class="muted small">Noch keine Suche gemeldet. Ab Agent 0.10.0 sucht der PC täglich von selbst.</p>
       {{end}}
@@ -119,25 +119,29 @@
     {{if not .ResetAt.IsZero}}<span class="muted">· war am {{localTime .ResetAt}} wieder eingeschaltet, WinFleet hat sie abgeschaltet</span>{{end}}</p>
   {{end}}
   {{with $pc.Agent.Updates}}{{if .Error}}<p class="pad"><span class="badge t-err">Suche fehlgeschlagen</span> {{ago .TriedAt}} <span class="mono muted">{{.Error}}</span> <span class="small">{{.Detail}}</span></p>{{end}}{{end}}
-  {{if .Windows}}
-  <div class="scroll">
-    <table class="tbl">
-      <thead><tr><th>Update</th><th>KB</th><th>Zustand</th></tr></thead>
-      <tbody>
-        {{range .Windows}}
-        <tr>
-          <td>{{.Title}}</td>
-          <td class="mono">{{range $i, $kb := .KBs}}{{if $i}}, {{end}}{{$kb}}{{end}}</td>
-          <td>
-            {{if .Why}}<span class="badge t-off">nicht im Umfang</span><div class="muted small">{{.Why}}</div>
-            {{else if .Excluded}}<span class="badge t-lock">{{template "icon" "lock"}}ausgenommen</span><div class="muted small">Ausnahme {{.Exclusion}}</div>
-            {{else}}<span class="badge t-warn">offen</span>{{end}}
-          </td>
-        </tr>
-        {{end}}
-      </tbody>
-    </table>
-  </div>
+  {{if or .Windows .Optional}}
+  <form method="post" action="/pcs/updates">
+    <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="zurueck" value="/pcs/{{$pc.ID}}"><input type="hidden" name="id" value="{{$pc.ID}}">
+    {{if .Windows}}
+    <div class="scroll"><table class="tbl">
+      <thead><tr><th class="tick">{{if .CanChoose}}<input type="checkbox" data-select-all hidden title="Alle offenen Updates markieren" aria-label="Alle offenen Updates markieren">{{end}}<span class="sr">Auswahl</span></th><th>Update</th><th>KB</th><th>Zustand</th><th></th></tr></thead>
+      <tbody>{{range .Windows}}{{template "wuPCRow" (wuRow . $pc.ID true)}}{{end}}</tbody>
+    </table></div>
+    {{end}}
+    {{if .Optional}}
+    <div class="cardhead"><h3>Optional</h3><p class="muted small">Treiber, optionale und Funktionsupdates. WinFleet installiert sie nur, wenn Sie sie hier auswählen.</p></div>
+    <div class="scroll"><table class="tbl">
+      <thead><tr><th class="tick"><span class="sr">Auswahl</span></th><th>Update</th><th>KB</th><th>Art</th><th></th></tr></thead>
+      <tbody>{{range .Optional}}{{template "wuPCRow" (wuRow . $pc.ID false)}}{{end}}</tbody>
+    </table></div>
+    {{end}}
+    {{if and .CanChoose (eq $pc.Status "active")}}
+    <div class="cardfoot row">
+      <span class="muted small">Nicht markierte offene Updates holt der nächste geplante Lauf nach.</span>
+      <button type="submit" class="btn"{{if .Open.Run}} disabled title="Ein Lauf ist angefordert; der PC ist noch nicht fertig"{{else}} title="Bestätigung folgt, vorher startet nichts"{{end}}>{{template "icon" "play"}}Ausgewählte installieren …</button>
+    </div>
+    {{end}}
+  </form>
   {{end}}
 </section>
 

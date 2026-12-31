@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -55,9 +56,10 @@ type wuScripts struct {
 	scans   [][]byte
 	install []byte
 	calls   []string
+	ids     []string // UpdateIDs je Installation, mit "!" bei angehakten
 }
 
-func (s *wuScripts) Run(_ context.Context, script string, _ any, _ time.Duration) (runner.Result, error) {
+func (s *wuScripts) Run(_ context.Context, script string, params any, _ time.Duration) (runner.Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.calls = append(s.calls, script)
@@ -71,6 +73,12 @@ func (s *wuScripts) Run(_ context.Context, script string, _ any, _ time.Duration
 		}
 		return runner.Result{Data: b}, nil
 	case ps.WUInstall:
+		p := params.(map[string]any)
+		mark := ""
+		if p["chosen"] == true {
+			mark = "!"
+		}
+		s.ids = append(s.ids, mark+strings.Join(p["update_ids"].([]string), ","))
 		return runner.Result{Data: s.install}, nil
 	}
 	return runner.Result{}, nil
@@ -234,6 +242,41 @@ func TestRunRebootAndResume(t *testing.T) {
 	}
 	if len(r.sys.shutdowns) != 1 {
 		t.Errorf("%d Neustarts", len(r.sys.shutdowns))
+	}
+}
+
+// Angehakte Updates (E48): Nach dem Neustart kommt nur das Funktionsupdate
+// dran, das darauf wartete. Alles andere, was offen ist, bleibt liegen.
+func TestChosenAndReboot(t *testing.T) {
+	const cu, feature = "77777777-7777-7777-7777-777777777777", "44444444-4444-4444-4444-444444444444"
+	for name, c := range map[string]struct{ updates, want []string }{
+		"mit Funktionsupdate": {[]string{feature, cu}, []string{"!" + cu, "!" + feature}},
+		"ohne":                {[]string{cu}, []string{"!" + cu}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t, alwaysWindow(protocol.RebootWhenNoUser))
+			q := r.start()
+			rebooted := make(chan struct{})
+			r.sys.onReboot = func() { close(rebooted) }
+			id := enqueue(t, q, protocol.CmdRunNow, protocol.RunNowParams{Parts: []protocol.Part{protocol.PartWU, protocol.PartReboot}, Updates: c.updates})
+			select {
+			case <-rebooted:
+			case <-time.After(5 * time.Second):
+				t.Fatal("kein Neustart")
+			}
+			time.Sleep(50 * time.Millisecond)
+			r.stop()
+			r.sys.boot = time.Now()
+			r.start()
+			d := runData(t, r.sink.wait(t, id))
+			r.stop()
+			if !slices.Equal(r.sc.ids, c.want) {
+				t.Errorf("installiert %q, erwartet %q", r.sc.ids, c.want)
+			}
+			if d.Reboot == nil || d.Reboot.Reboot.State != protocol.RebootDone || len(d.WU.Packages) != len(c.updates) {
+				t.Errorf("%+v %+v", d.Reboot, d.WU)
+			}
+		})
 	}
 }
 
@@ -467,7 +510,7 @@ func TestDailyUpdates(t *testing.T) {
 	}
 
 	// Ein Lauf schreibt den Stand selbst fort: Installiertes fehlt danach.
-	res := w.wuRun(ctx, w.excludedKB(nil))
+	res := w.wuRun(ctx, w.excludedKB(nil), nil)
 	installed := 0
 	for _, p := range res.Part.Packages {
 		if p.Outcome == protocol.OutcomeInstalled {

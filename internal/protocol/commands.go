@@ -68,6 +68,7 @@ const (
 	MaxQueryLen        = 100
 	MaxExcludeKB       = 200
 	MaxRebootDelay     = 3600 // Sekunden
+	MaxChosenUpdates   = 100
 	MaxCommandLifetime = 7 * 24 * time.Hour
 	MaxParamsBytes     = 16 << 10
 	commandIDLen       = 32
@@ -120,8 +121,14 @@ type (
 		DelaySeconds int `json:"delay_seconds"`
 	}
 
+	// RunNowParams: Mit Updates installiert der Teil Windows Update genau die
+	// genannten, von einem Admin angehakten Updates (E48) statt des Umfangs
+	// von E14. Es sind UpdateIDs von Microsoft; der Agent nimmt nur, was
+	// Windows Update ihm selbst anbietet. Nur für Agents ab
+	// MinAgentUpdateChoice, ältere lehnen das Feld ab.
 	RunNowParams struct {
-		Parts []Part `json:"parts"`
+		Parts   []Part   `json:"parts"`
+		Updates []string `json:"updates,omitempty"`
 	}
 
 	AgentUpdateParams struct {
@@ -282,6 +289,25 @@ func (p RunNowParams) validate() error {
 			return fmt.Errorf("parts: %s doppelt", part)
 		}
 		seen[part] = true
+	}
+	if len(p.Updates) == 0 {
+		return nil
+	}
+	if !seen[PartWU] || seen[PartWinget] {
+		return errors.New("updates: nur mit dem Teil wu und ohne winget")
+	}
+	if len(p.Updates) > MaxChosenUpdates {
+		return fmt.Errorf("updates: mehr als %d Einträge", MaxChosenUpdates)
+	}
+	ids := make(map[string]bool, len(p.Updates))
+	for _, id := range p.Updates {
+		if !ValidUpdateID(id) {
+			return fmt.Errorf("updates: %q ist keine UpdateID", truncate(id))
+		}
+		if ids[id] {
+			return fmt.Errorf("updates: %s doppelt", id)
+		}
+		ids[id] = true
 	}
 	return nil
 }

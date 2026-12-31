@@ -110,7 +110,7 @@
             <td><a href="/pcs/{{.ID}}" class="strong">{{.Hostname}}</a></td>
             <td>{{if .Group}}{{.Group}}{{else}}<span class="muted">–</span>{{end}}</td>
             <td><span class="badge {{.Tone}}">{{.State}}</span></td>
-            <td>{{if .WindowsKnown}}<a href="/pcs/{{.ID}}#windows-update">{{.Windows}}</a>{{if .WindowsExcl}} <span class="muted small">+{{.WindowsExcl}} ausgenommen</span>{{end}}{{else}}<span class="muted" title="Noch keine Suche gemeldet; der Agent sucht ab 0.10.0 täglich">–</span>{{end}}</td>
+            <td>{{if .WindowsKnown}}<a href="/pcs/{{.ID}}#windows-update">{{.Windows}}</a>{{if .WindowsExcl}} <span class="muted small">+{{.WindowsExcl}} ausgenommen</span>{{end}}{{if .WindowsExtra}} <span class="muted small" title="Treiber, optionale und Funktionsupdates; WinFleet installiert sie nur, wenn Sie sie auswählen">+{{.WindowsExtra}} optional</span>{{end}}{{else}}<span class="muted" title="Noch keine Suche gemeldet; der Agent sucht ab 0.10.0 täglich">–</span>{{end}}</td>
             <td>{{if .InventoryAt.IsZero}}<span class="muted" title="Noch kein Inventar gemeldet">–</span>{{else}}<a href="/pcs/{{.ID}}#inv">{{.Updates}}</a>{{end}}{{if .Excluded}} <span class="muted small">+{{.Excluded}} ausgenommen</span>{{end}}{{if .NotUpdatable}} <span class="muted small">+{{.NotUpdatable}} nicht aktualisierbar</span>{{end}}</td>
             <td>{{if .LastRun}}{{if .LastRunID}}<a href="/laeufe/{{.LastRunID}}" class="badge-link">{{end}}<span class="badge {{.LastRunTone}}">{{.LastRun}}</span>{{if .LastRunID}}</a>{{end}}{{else}}<span class="muted">–</span>{{end}}</td>
             <td class="muted nowrap">{{ago .LastSeen}}</td>

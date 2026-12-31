@@ -126,6 +126,10 @@ func batchKey(j store.Job) (key, label string) {
 			parts = append(parts, string(x))
 			has[x] = true
 		}
+		if len(p.Updates) > 0 {
+			// Je PC können andere Updates gewählt sein, es bleibt eine Aktion.
+			return key + "|auswahl", "Ausgewählte Windows-Updates"
+		}
 		slices.Sort(parts)
 		label = "Lauf"
 		switch {

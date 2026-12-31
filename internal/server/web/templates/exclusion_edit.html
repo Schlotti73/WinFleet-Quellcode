@@ -8,7 +8,7 @@
 </div>
 
 <section class="card pad" aria-labelledby="edit">
-  <h2 id="edit">{{if eq .Edit.Kind "kb"}}Update{{else}}Paket{{end}} <span class="mono">{{.Edit.Target}}</span></h2>
+  <h2 id="edit">{{if eq .Edit.Kind "package"}}Paket{{else}}Update{{end}} {{if .Edit.Label}}{{.Edit.Label}}{{else}}<span class="mono">{{.Edit.Target}}</span>{{end}}</h2>
   <form method="post" action="/ausnahmen/{{.Edit.ID}}/bearbeiten" class="grid-form">
     <input type="hidden" name="csrf" value="{{$csrf}}">
     {{template "exclusionFields" .}}

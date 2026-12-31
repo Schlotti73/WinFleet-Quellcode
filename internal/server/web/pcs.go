@@ -1,7 +1,6 @@
 package web
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -178,6 +177,9 @@ func flash(r *http.Request) string {
 	if code := r.URL.Query().Get("ok"); strings.HasPrefix(code, "gestartet-") || strings.HasPrefix(code, "defender-") {
 		return startedText(code)
 	}
+	if code := r.URL.Query().Get("ok"); strings.HasPrefix(code, "auswahl-") {
+		return choiceFlash(code)
+	}
 	return softwareFlash(r.URL.Query().Get("ok"))
 }
 
@@ -233,6 +235,8 @@ type pcData struct {
 	Packages  []invRow // Inventar mit wirksamen Ausnahmen
 	Jobs      []store.Job
 	Windows   []windowsRow // gefundene Windows-Updates (E34)
+	Optional  []windowsRow // was WinFleet nur auf Auswahl installiert (E48)
+	CanChoose bool         // mindestens eines lässt sich anhaken
 	Counts    struct{ All, Updates, Excluded, NotUpdatable, Unmanaged int }
 	// HideUnmanaged blendet Einträge aus, die nicht aus winget stammen
 	// (?verwaltet=1); die Zahlen oben zählen sie weiter mit.
@@ -266,52 +270,6 @@ type invRow struct {
 	OnlyLocal  string
 }
 
-// windowsRow ist ein gefundenes Windows-Update auf der PC-Seite.
-type windowsRow struct {
-	protocol.PendingUpdate
-	Excluded  bool
-	Exclusion string
-	Why       string // Grund, wenn es außerhalb des Umfangs liegt
-}
-
-// windowsSkipped erklärt die Gründe des Filters im Agent (internal/agent/wu).
-var windowsSkipped = map[string]string{
-	"feature_update": "Funktionsupdate, installiert WinFleet nie automatisch",
-	"driver":         "Treiber, installiert WinFleet nie automatisch",
-	"category":       "weder Sicherheits- noch kritisches Update noch Rollup",
-	"user_input":     "verlangt eine Eingabe am PC",
-	"optional":       "optionales Update",
-}
-
-// windowsRows ordnet die Updates: offene, ausgenommene, dann die außerhalb
-// des Umfangs.
-func windowsRows(st *protocol.UpdateStatus, pol protocol.Policy, now time.Time) []windowsRow {
-	if st == nil {
-		return nil
-	}
-	rank := func(r windowsRow) int {
-		switch {
-		case r.Skipped != "":
-			return 2
-		case r.Excluded:
-			return 1
-		}
-		return 0
-	}
-	var out []windowsRow
-	for _, u := range st.Updates {
-		row := windowsRow{PendingUpdate: u}
-		if u.Skipped != "" {
-			row.Why = cmp.Or(windowsSkipped[u.Skipped], u.Skipped)
-		} else if ok, e := pol.ExcludedUpdate(u, now); ok {
-			row.Excluded, row.Exclusion = true, e.Describe()
-		}
-		out = append(out, row)
-	}
-	slices.SortStableFunc(out, func(a, b windowsRow) int { return rank(a) - rank(b) })
-	return out
-}
-
 func (s *Server) getPC(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := r.PathValue("id")
@@ -342,7 +300,8 @@ func (s *Server) getPC(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	d.Windows = windowsRows(d.PC.Agent.Updates, eff.Policy, s.Now())
+	d.Windows, d.Optional = windowsRows(d.PC.Agent, eff.Policy, s.Now())
+	d.CanChoose = slices.ContainsFunc(slices.Concat(d.Windows, d.Optional), windowsRow.Choosable)
 	for _, p := range d.Inventory.Packages {
 		row := invRow{InventoryPackage: p}
 		if p.Source == protocol.SourceWinget {
@@ -403,7 +362,7 @@ func (s *Server) getPC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, run := range runs {
-		row := runListRow{Run: run, Trigger: triggerText(run), Summary: countSummary(run.Counts)}
+		row := runListRow{Run: run, Trigger: triggerText(run), Summary: countSummary(run)}
 		row.StatusText, row.Tone = runStatus(run.Status)
 		d.Runs = append(d.Runs, row)
 	}

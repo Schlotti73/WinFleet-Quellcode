@@ -6,9 +6,10 @@
       <select name="art">
         <option value="package"{{if eq $f.Kind "package"}} selected{{end}}>Paket (winget-ID)</option>
         <option value="kb"{{if eq $f.Kind "kb"}} selected{{end}}>Windows-Update (KB-Nummer)</option>
+        <option value="update"{{if eq $f.Kind "update"}} selected{{end}}>Windows-Update ohne KB (UpdateID)</option>
       </select>
     </label>
-    <label>Ziel <input type="text" name="ziel" value="{{$f.Target}}" required maxlength="130" placeholder="Mozilla.Firefox oder KB5070001"{{if .Packages}} list="ziel-pakete" autocomplete="off"{{end}}></label>
+    <label>Ziel <input type="text" name="ziel" value="{{$f.Target}}" required maxlength="130" placeholder="Mozilla.Firefox oder KB5070001"{{if .Packages}} list="ziel-pakete" autocomplete="off"{{end}}>{{if .Title}}<span class="hint">{{.Title}}. Gilt nur für genau diese Fassung; eine neuere hat eine andere Kennung.</span>{{end}}</label>
     {{if .Packages}}<datalist id="ziel-pakete">
       {{range .Packages}}<option value="{{.ID}}">{{.Name}} · {{.PCs}} PC{{if ne .PCs 1}}s{{end}}</option>
       {{end}}</datalist>{{end}}

@@ -61,6 +61,9 @@ var outcomeRank = map[string]int{
 func triggerText(r store.Run) string {
 	switch r.Trigger {
 	case store.TriggerManual:
+		if r.Chosen {
+			return "Ausgewählte Updates von " + r.CreatedBy
+		}
 		return "„Jetzt ausführen“ von " + r.CreatedBy
 	case store.TriggerSchedule:
 		s := "Zeitplan"
@@ -157,6 +160,8 @@ var skipText = map[string]string{
 	"optional":           "Optionales Update.",
 	"rejected_by_script": "Vom Installationsskript zurückgewiesen.",
 	"gone":               "Bei der Installation nicht mehr angeboten.",
+	"reboot_first":       "Funktionsupdate erst nach dem ausstehenden Neustart; danach bitte erneut auswählen.",
+	"stopped":            "Nicht begonnen, weil vorher etwas ohne Ergebnis endete. Bitte erneut auswählen.",
 }
 
 func eventText(e protocol.Progress) string {
@@ -272,14 +277,19 @@ type runListRow struct {
 	Summary    string
 }
 
-func countSummary(c map[string]int) string {
-	order := []string{protocol.OutcomeMissingAfterFailure, protocol.OutcomeUpgraded, protocol.OutcomeReinstalled, protocol.OutcomeRestored,
+func countSummary(r store.Run) string {
+	order := []string{protocol.OutcomeMissingAfterFailure, protocol.OutcomeUpgraded, protocol.OutcomeInstalled, protocol.OutcomeReinstalled, protocol.OutcomeRestored,
 		protocol.OutcomeFailed, protocol.OutcomeTimeout, protocol.OutcomeMissingAfter,
 		protocol.OutcomeUnclear, protocol.OutcomeRebootRequired, protocol.OutcomeUpToDate, protocol.OutcomeNotUpdatable,
 		protocol.OutcomeExcluded, protocol.OutcomeAmbiguous, protocol.OutcomeNotInstalled, protocol.OutcomeNotWinget}
+	if r.Chosen {
+		// Von Hand Gewähltes, das nicht installiert wurde, gehört gesagt; im
+		// regelmäßigen Lauf ist es jedes Mal dasselbe Rauschen.
+		order = append(order, protocol.OutcomeSkipped)
+	}
 	var parts []string
 	for _, o := range order {
-		if n := c[o]; n > 0 {
+		if n := r.Counts[o]; n > 0 {
 			label, _ := outcome(o)
 			parts = append(parts, fmt.Sprintf("%d %s", n, label))
 		}
@@ -308,7 +318,7 @@ func (s *Server) getRuns(w http.ResponseWriter, r *http.Request) {
 	}
 	d := runsData{PCKey: pc}
 	for _, run := range list {
-		row := runListRow{Run: run, Trigger: triggerText(run), Summary: countSummary(run.Counts)}
+		row := runListRow{Run: run, Trigger: triggerText(run), Summary: countSummary(run)}
 		row.StatusText, row.Tone = runStatus(run.Status)
 		d.Rows = append(d.Rows, row)
 		d.PC = run.Hostname

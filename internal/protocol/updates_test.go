@@ -11,7 +11,8 @@ func TestUpdateStatusValidate(t *testing.T) {
 	ok := func() UpdateStatus {
 		return UpdateStatus{TriedAt: now, CheckedAt: now, Updates: []PendingUpdate{
 			{ID: "KB5072033", KBs: []string{"KB5072033"}, Title: "Kumulatives Update"},
-			{ID: "update:0fa1201d", Title: "Treiber", Skipped: "driver"},
+			{ID: "update:0fa1201d", Title: "Treiber", Skipped: "driver", UpdateID: "0fa1201d-4330-4fa8-8ae9-b877473b6441",
+				Kind: UpdateDriver, Category: "Drivers", Size: 3 << 20, UserInput: true, Maker: "Lenovo", Model: "Fn-Tasten", Date: "2026-09-18"},
 		}}
 	}
 	if err := ok().Validate(); err != nil {
@@ -28,12 +29,24 @@ func TestUpdateStatusValidate(t *testing.T) {
 		"KB mit Befehl":      func(s *UpdateStatus) { s.Updates[0].KBs = []string{"KB1; calc"} },
 		"Zeilenumbruch":      func(s *UpdateStatus) { s.Updates[0].Title = "a\nb" },
 		"Titel zu lang":      func(s *UpdateStatus) { s.Updates[0].Title = strings.Repeat("ä", MaxInventoryField+1) },
+		"UpdateID kaputt":    func(s *UpdateStatus) { s.Updates[1].UpdateID = "0fa1201d' or 1=1" },
+		"Art unbekannt":      func(s *UpdateStatus) { s.Updates[1].Kind = "alles" },
+		"Datum kaputt":       func(s *UpdateStatus) { s.Updates[1].Date = "18.09.2026" },
+		"Größe negativ":      func(s *UpdateStatus) { s.Updates[1].Size = -1 },
 		"Detail zu lang":     func(s *UpdateStatus) { s.Detail = strings.Repeat("x", 301) },
 	} {
 		s := ok()
 		change(&s)
 		if s.Validate() == nil {
 			t.Errorf("%s angenommen", name)
+		}
+	}
+}
+
+func TestNeedsUser(t *testing.T) {
+	for kind, want := range map[string]bool{"": true, UpdateOptional: true, UpdateDriver: false} {
+		if got := (PendingUpdate{Kind: kind, UserInput: true}).NeedsUser(); got != want {
+			t.Errorf("%q: %v", kind, got)
 		}
 	}
 }

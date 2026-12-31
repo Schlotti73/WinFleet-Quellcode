@@ -2,7 +2,7 @@
 # seinem Filter ausgewählt hat. COM-Objekte überleben den Prozess nicht,
 # deshalb sucht das Skript erneut und nimmt nur Updates mit den genannten IDs.
 #
-# Eingabe:  { "params": { "update_ids": [ "<UpdateID>" ] } }
+# Eingabe:  { "params": { "update_ids": [ "<UpdateID>" ], "chosen": false } }
 # Ausgabe:  { "ok": true, "data": { "search_hresult": <int>,
 #             "results": [ { "update_id", "title", "kbs", "skipped",
 #               "download_code", "download_hresult", "install_code",
@@ -11,7 +11,14 @@
 #
 # Ergebniscodes (OperationResultCode): 2 erfolgreich, 3 mit Fehlern,
 # 4 fehlgeschlagen, 5 abgebrochen. Zusätzlich zum Agent prüft das Skript:
-# keine Treiber, keine Funktionsupdates, keine Updates mit Benutzereingabe.
+# keine Treiber, keine Funktionsupdates, keine Updates mit Benutzereingabe,
+# keine optionalen. Es sucht darum bewusst nur mit der einfachen Suche.
+#
+# Mit "chosen": true hat ein Admin genau diese Updates angehakt (E48). Dann
+# sucht es auch nach Treibern und optionalen Updates und nimmt alle Arten.
+# Gesperrt bleibt, was eine Eingabe verlangen kann, außer bei Treibern: Sie
+# melden das fast immer und laufen trotzdem still. Ohne stillen Modus
+# (ForceQuiet) installiert es hier nichts.
 # Lizenzbedingungen nimmt es nur für Updates an, die alle Prüfungen bestehen.
 
 . (Join-Path $PSScriptRoot 'lib\Common.ps1')
@@ -25,10 +32,11 @@ Invoke-Main {
         if ($s -notmatch '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') { throw "Ungültige UpdateID: $s" }
         $wanted[$s] = $true
     }
+    $chosen = $Request.params.PSObject.Properties['chosen'] -and $Request.params.chosen -eq $true
     $out = [ordered]@{ search_hresult = 0; results = @(); reboot_required = $false; reboot_pending = $false }
     $session = New-WinFleetSession
     try {
-        $search = Search-WinFleetUpdates $session
+        $search = if ($chosen) { Search-WinFleetAllUpdates $session } else { Search-WinFleetUpdates $session }
     } catch {
         $out.search_hresult = Get-WinFleetHResult $_
         $out.reboot_pending = Get-WinFleetRebootPending
@@ -44,10 +52,15 @@ Invoke-Main {
         $e = [ordered]@{ update_id = $id; title = [string]$u.Title; kbs = @(foreach ($k in @($u.KBArticleIDs)) { 'KB' + [string]$k })
             skipped = ''; download_code = 0; download_hresult = 0; install_code = 0; install_hresult = 0; reboot_required = $false }
         $cats = @(foreach ($c in @($u.Categories)) { ([string]$c.CategoryID).ToLowerInvariant() })
-        if (@($cats | Where-Object { $script:WinFleetForbiddenCategories -contains $_ }).Count -gt 0) {
+        if ($chosen) {
+            $driver = [int]$u.Type -eq 2 -or $cats -contains $script:WinFleetDriverCategory
+            if ($u.InstallationBehavior.CanRequestUserInput -and -not $driver) { $e.skipped = 'user_input' }
+        } elseif (@($cats | Where-Object { $script:WinFleetForbiddenCategories -contains $_ }).Count -gt 0) {
             $e.skipped = 'forbidden_category'
         } elseif ($u.InstallationBehavior.CanRequestUserInput) {
             $e.skipped = 'user_input'
+        } elseif ($u.BrowseOnly -or [int]$u.DeploymentAction -eq 4) {
+            $e.skipped = 'optional'
         }
         $entries.Add($e)
         $updates.Add($u)
@@ -87,7 +100,10 @@ Invoke-Main {
     if ($inst.Count -gt 0) {
         $installer = $session.CreateUpdateInstaller()
         $installer.Updates = $inst
-        try { $installer.ForceQuiet = $true } catch { Write-Log 'ForceQuiet nicht verfügbar' }
+        try { $installer.ForceQuiet = $true } catch {
+            if ($chosen) { throw 'stiller Modus (ForceQuiet) nicht verfügbar' }
+            Write-Log 'ForceQuiet nicht verfügbar'
+        }
         $installer.AllowSourcePrompts = $false
         try {
             $ires = $installer.Install()

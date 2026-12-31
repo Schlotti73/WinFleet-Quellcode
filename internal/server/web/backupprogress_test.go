@@ -249,8 +249,8 @@ func TestOpenUpdatesPage(t *testing.T) {
 	wantAll(t, "Übersicht", e.do("GET", "/", nil).Body.String(), `href="/offene-updates#windows"`, `href="/offene-updates#programme"`)
 	body := e.do("GET", "/offene-updates", nil).Body.String()
 	wantAll(t, "Offene Updates", body, "Kumulatives &lt;i&gt;Update", "KB5000001", "Windows Update auf diesen 2 PCs", "7-Zip", "(26.04)", "(26.05)", "26.06",
-		"Programme auf diesen 2 PCs aktualisieren", `name="vorwahl" value="wu"`, "Dazu 2 durch", "ohne aktuelle Suche", `/pcs/`+a3+`">ALT-01`)
-	for _, no := range []string{"Ausgenommenes Update", "Funktionsupdate 27H2", "Gesperrte App", "App Installer"} {
+		"Programme auf diesen 2 PCs aktualisieren", `name="vorwahl" value="wu"`, "Dazu 2 durch", "Funktionsupdate 27H2", "<h3>Optional</h3>", "auswählbar ab Agent 0.11.0", "ohne aktuelle Suche", `/pcs/`+a3+`">ALT-01`)
+	for _, no := range []string{"Ausgenommenes Update", `name="update"`, "Gesperrte App", "App Installer"} {
 		if strings.Contains(body, no) {
 			t.Errorf("Offene Updates zeigt %q", no)
 		}

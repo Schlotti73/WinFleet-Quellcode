@@ -39,6 +39,7 @@ type ExclusionRule struct {
 	Until     time.Time
 	CreatedAt time.Time
 	CreatedBy string
+	Label     string // Titel des Updates, nur bei Art update und nur zur Anzeige
 }
 
 func validScope(scope, id string) error {
@@ -153,7 +154,7 @@ func scopeExists(ctx context.Context, tx *sql.Tx, scope, id string) error {
 
 // ExclusionRules liefert alle Ausnahmen und Freigaben, auch abgelaufene.
 func (s *Store) ExclusionRules(ctx context.Context) ([]ExclusionRule, error) {
-	rows, err := s.r.QueryContext(ctx, `SELECT id, scope, scope_id, kind, target, action, reason, until, created_at, created_by
+	rows, err := s.r.QueryContext(ctx, `SELECT id, scope, scope_id, kind, target, action, reason, until, created_at, created_by, label
 		FROM exclusions ORDER BY kind, target COLLATE NOCASE, id`)
 	if err != nil {
 		return nil, err
@@ -164,7 +165,7 @@ func (s *Store) ExclusionRules(ctx context.Context) ([]ExclusionRule, error) {
 		var e ExclusionRule
 		var until sql.NullInt64
 		var created int64
-		if err := rows.Scan(&e.ID, &e.Scope, &e.ScopeID, &e.Kind, &e.Target, &e.Action, &e.Reason, &until, &created, &e.CreatedBy); err != nil {
+		if err := rows.Scan(&e.ID, &e.Scope, &e.ScopeID, &e.Kind, &e.Target, &e.Action, &e.Reason, &until, &created, &e.CreatedBy, &e.Label); err != nil {
 			return nil, err
 		}
 		e.Until, e.CreatedAt = fromMS(until), time.UnixMilli(created).UTC()
@@ -190,8 +191,8 @@ func (s *Store) AddExclusion(ctx context.Context, a Actor, e ExclusionRule, now 
 	if err := scopeExists(ctx, tx, e.Scope, e.ScopeID); err != nil {
 		return 0, err
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO exclusions(scope, scope_id, kind, target, action, reason, until, created_at, created_by)
-		VALUES(?,?,?,?,?,?,?,?,?)`, e.Scope, e.ScopeID, e.Kind, e.Target, e.Action, e.Reason, nullMS(e.Until), ms(now), a.User)
+	res, err := tx.ExecContext(ctx, `INSERT INTO exclusions(scope, scope_id, kind, target, action, reason, until, created_at, created_by, label)
+		VALUES(?,?,?,?,?,?,?,?,?,?)`, e.Scope, e.ScopeID, e.Kind, e.Target, e.Action, e.Reason, nullMS(e.Until), ms(now), a.User, e.Label)
 	if err != nil {
 		return 0, err
 	}
@@ -207,6 +208,9 @@ func ruleText(e ExclusionRule) string {
 	s := fmt.Sprintf("%s %s %s %s", e.Action, e.Kind, e.Target, scopeTarget(e.Scope, e.ScopeID))
 	if !e.Until.IsZero() {
 		s += " bis " + e.Until.UTC().Format("2006-01-02")
+	}
+	if e.Label != "" {
+		s += " (" + e.Label + ")"
 	}
 	if e.Reason != "" {
 		s += ": " + e.Reason
@@ -232,8 +236,8 @@ func (s *Store) UpdateExclusion(ctx context.Context, a Actor, id int64, e Exclus
 	defer tx.Rollback()
 	var old ExclusionRule
 	var until sql.NullInt64
-	err = tx.QueryRowContext(ctx, `SELECT scope, scope_id, kind, target, action, reason, until FROM exclusions WHERE id = ?`, id).
-		Scan(&old.Scope, &old.ScopeID, &old.Kind, &old.Target, &old.Action, &old.Reason, &until)
+	err = tx.QueryRowContext(ctx, `SELECT scope, scope_id, kind, target, action, reason, until, label FROM exclusions WHERE id = ?`, id).
+		Scan(&old.Scope, &old.ScopeID, &old.Kind, &old.Target, &old.Action, &old.Reason, &until, &old.Label)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -248,8 +252,8 @@ func (s *Store) UpdateExclusion(ctx context.Context, a Actor, id int64, e Exclus
 	if before == after {
 		return nil
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE exclusions SET scope = ?, scope_id = ?, kind = ?, target = ?, action = ?, reason = ?, until = ? WHERE id = ?`,
-		e.Scope, e.ScopeID, e.Kind, e.Target, e.Action, e.Reason, nullMS(e.Until), id); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE exclusions SET scope = ?, scope_id = ?, kind = ?, target = ?, action = ?, reason = ?, until = ?, label = ? WHERE id = ?`,
+		e.Scope, e.ScopeID, e.Kind, e.Target, e.Action, e.Reason, nullMS(e.Until), e.Label, id); err != nil {
 		return err
 	}
 	if err := audit(ctx, tx, now, a, "exclusion.update", fmt.Sprintf("exclusion:%d", id), before+" → "+after); err != nil {

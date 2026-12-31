@@ -240,12 +240,12 @@ func (s *Store) Stats(ctx context.Context) (map[string]AgentStats, error) {
 
 // lastWUSuccess trägt je PC das Ende des letzten erfolgreichen Durchgangs
 // Windows Update ein: ein Lauf, dessen Teil wu done ist, oder ein
-// wu.install mit done. Läufe bleiben 90 Tage, das reicht für die 14 Tage
+// wu.install mit done. Einzeln ausgewählte Updates (E48) zählen nicht. Läufe bleiben 90 Tage, das reicht für die 14 Tage
 // aus E19.
 func (s *Store) lastWUSuccess(ctx context.Context, out map[string]AgentStats) error {
 	rows, err := s.r.QueryContext(ctx, `SELECT agent_id, max(t) FROM (
 		SELECT agent_id, finished_at AS t FROM runs
-			WHERE CASE WHEN json_valid(parts) THEN json_extract(parts, '$.wu.status') END = 'done'
+			WHERE CASE WHEN json_valid(parts) THEN json_extract(parts, '$.wu.status') END = 'done' AND chosen = 0
 		UNION ALL
 		SELECT agent_id, finished_at FROM jobs
 			WHERE name = 'wu.install' AND status = 'done' AND finished_at IS NOT NULL

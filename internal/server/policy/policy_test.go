@@ -192,3 +192,35 @@ func TestTrayForVersion(t *testing.T) {
 		t.Error("unbekannter Wert angenommen")
 	}
 }
+
+// Ausnahmen nach UpdateID (E48): ältere Agents bekommen sie nicht, denn sie
+// lehnten die ganze Policy ab; alle anderen Ausnahmen bleiben dabei.
+func TestUpdateExclusionForVersion(t *testing.T) {
+	const uid = "11111111-2222-3333-4444-555555555555"
+	kb := store.ExclusionRule{Scope: store.ScopeGlobal, Kind: protocol.ExclusionKB, Target: "KB5000001", Action: "exclude"}
+	upd := store.ExclusionRule{Scope: store.ScopeGlobal, Kind: protocol.ExclusionUpdate, Target: uid, Action: "exclude"}
+	now := time.Now()
+	plain := Resolve(Target{AgentID: "a"}, nil, []store.ExclusionRule{kb}, now).Policy
+	e := Resolve(Target{AgentID: "a"}, nil, []store.ExclusionRule{kb, upd}, now)
+	if len(e.Policy.Exclusions) != 2 || e.Policy.Validate() != nil {
+		t.Fatalf("%+v %v", e.Policy.Exclusions, e.Policy.Validate())
+	}
+	old := e.ForVersion("0.10.13").Policy
+	if len(old.Exclusions) != 1 || old.Version != plain.Version || old.Validate() != nil {
+		t.Errorf("alter Agent: %+v %v", old, old.Validate())
+	}
+	if got := e.ForVersion(protocol.MinAgentUpdateChoice).Policy; len(got.Exclusions) != 2 || got.Version != e.Policy.Version {
+		t.Errorf("neuer Agent: %+v", got)
+	}
+	if len(e.Policy.Exclusions) != 2 {
+		t.Error("ForVersion verändert die Vorlage")
+	}
+	if ok, _ := e.Policy.ExcludedUpdate(protocol.PendingUpdate{ID: "update:11111111", UpdateID: uid}, now); !ok {
+		t.Error("Treiber nicht ausgenommen")
+	}
+	allow := upd
+	allow.Scope, allow.ScopeID, allow.Action = store.ScopePC, "a", "allow"
+	if got := Resolve(Target{AgentID: "a"}, nil, []store.ExclusionRule{upd, allow}, now); len(got.Policy.Exclusions) != 0 {
+		t.Errorf("Freigabe am PC: %+v", got.Policy.Exclusions)
+	}
+}

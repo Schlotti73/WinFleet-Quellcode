@@ -1,0 +1,21 @@
+{{define "wuState"}}{{if .Excluded}}<span class="badge t-lock">{{template "icon" "lock"}}ausgenommen</span><div class="muted small">Ausnahme {{.Exclusion}}</div>
+{{- else}}{{if .Extra}}<span class="badge t-off">{{.Label}}</span>{{else}}<span class="badge t-warn">offen</span>{{end}}{{if .Blocked}}<div class="muted small">{{.Blocked}}</div>{{end}}{{end}}{{end}}
+
+{{define "wuTitle"}}<div class="strong">{{.Title}}</div>{{with .Facts}}<div class="muted small">{{.}}</div>{{end}}{{end}}
+
+{{define "wuPCRow"}}{{$pc := .PC}}{{$checked := .Checked}}{{with .Row}}<tr>
+  <td>{{if .Choosable}}<input type="checkbox" name="update" value="{{.UpdateID}}"{{if $checked}} checked{{end}} aria-label="{{.Title}} auswählen">{{end}}</td>
+  <td>{{template "wuTitle" .}}</td>
+  <td class="mono">{{range $i, $kb := .KBs}}{{if $i}}, {{end}}{{$kb}}{{end}}</td>
+  <td>{{template "wuState" .}}</td>
+  <td class="right nowrap">{{if not .Excluded}}{{with .Exclude}}<a href="/ausnahmen?bereich=pc:{{$pc}}&amp;art={{.Kind}}&amp;ziel={{.Target}}#new" class="small">Ausnehmen …</a>{{end}}{{end}}</td>
+</tr>{{end}}{{end}}
+
+{{define "wuOpenRow"}}{{$checked := .Checked}}{{with .Row}}<tr>
+  <td>{{if .Choosable}}<input type="checkbox" name="update" value="{{.ID}}"{{if $checked}} checked{{end}} aria-label="{{.Title}} auswählen">{{end}}</td>
+  <td>{{template "wuTitle" .Row}}{{if and .Row.Extra .KBs}}<div class="mono muted small">{{index .KBs 0}}</div>{{end}}{{if .Blocked}}<div class="muted small">{{.Blocked}}</div>{{end}}</td>
+  <td{{if not .Row.Extra}} class="mono"{{end}}>{{if .Row.Extra}}<span class="badge t-off">{{.Row.Label}}</span>{{else}}{{range $i, $kb := .KBs}}{{if $i}}, {{end}}{{$kb}}{{end}}{{end}}</td>
+  <td class="right">{{len .PCs}}</td>
+  <td>{{range $i, $p := .PCs}}{{if $i}}, {{end}}<a href="/pcs/{{$p.ID}}#windows-update">{{$p.Name}}</a>{{end}}</td>
+  <td class="right nowrap">{{with .Row.Exclude}}<a href="/ausnahmen?bereich=global&amp;art={{.Kind}}&amp;ziel={{.Target}}#new" class="small">Ausnehmen …</a>{{end}}</td>
+</tr>{{end}}{{end}}

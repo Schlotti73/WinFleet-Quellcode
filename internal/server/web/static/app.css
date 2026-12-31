@@ -108,6 +108,7 @@ h2 { margin: 0; font-size: 17px; font-weight: 650; }
 .tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .tbl th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .tbl th.right { text-align: right; }
+.tbl th.tick { width: 42px; }
 .tbl td { padding: 10px 12px; border-bottom: 1px solid var(--line2); vertical-align: top; }
 .tbl tr:last-child td { border-bottom: 0; }
 .badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
@@ -172,6 +173,8 @@ input[type=checkbox] { width: 18px; height: 18px; }
 .danger-card { border-color: var(--danger-line); }
 .confirm .form .row-tight { margin-top: 14px; }
 .confirm .form .btn { margin-top: 0; }
+.confirm .alert { margin: 8px 0; }
+.confirm .alert p { margin: 0 0 4px; }
 .fresh { border-color: var(--accent); }
 .cmd { background: var(--code); border: 1px solid var(--line); padding: 10px 12px; white-space: pre-wrap; word-break: break-all; }
 /* Text aus einer Datei eines PCs, mit Zeilenumbrüchen. */

@@ -1,0 +1,165 @@
+{
+ "result_code": 2,
+ "hresult": 0,
+ "extras_hresult": 0,
+ "updates": [
+  {
+   "update_id": "9489d8c1-9a07-471f-8d76-62a841c3a22e",
+   "revision": 201,
+   "title": "SQL Server 2016 Service Pack 3 (KB5003279)",
+   "kbs": [
+    "KB5003279"
+   ],
+   "categories": [
+    {
+     "id": "93f0b0bc-9c20-4ca5-b630-06eb4706a447",
+     "name": "Microsoft SQL Server 2016",
+     "type": "Product"
+    },
+    {
+     "id": "68c5b0a3-d1a6-4553-ae49-01d3a7827828",
+     "name": "Service Packs",
+     "type": "UpdateClassification"
+    }
+   ],
+   "msrc_severity": "",
+   "is_downloaded": false,
+   "eula_accepted": true,
+   "can_request_user_input": false,
+   "reboot_behavior": 2,
+   "browse_only": true,
+   "max_download_size": 869665696.0,
+   "type": 1,
+   "deployment_action": 1
+  },
+  {
+   "update_id": "a35376fa-811c-4167-be26-f6ff19f64fa6",
+   "revision": 200,
+   "title": "Security Intelligence-Update für Microsoft Defender Antivirus – KB2267602 (Version 1.469.52.0) – Aktueller Kanal (Allgemein)",
+   "kbs": [
+    "KB2267602"
+   ],
+   "categories": [
+    {
+     "id": "e0789628-ce08-4437-be74-2495b842f43b",
+     "name": "Definition Updates",
+     "type": "UpdateClassification"
+    },
+    {
+     "id": "8c3fcc84-7410-4a95-8b89-a166a0190486",
+     "name": "Microsoft Defender Antivirus",
+     "type": "Product"
+    }
+   ],
+   "msrc_severity": "",
+   "is_downloaded": false,
+   "eula_accepted": true,
+   "can_request_user_input": false,
+   "reboot_behavior": 0,
+   "browse_only": false,
+   "max_download_size": 1725400592.0,
+   "type": 1,
+   "deployment_action": 1
+  },
+  {
+   "update_id": "78cca6c1-d55a-43a9-8d6c-f7aab9566688",
+   "revision": 1,
+   "title": "Lenovo System Driver Update (2.2.2611.7)",
+   "kbs": [],
+   "categories": [
+    {
+     "id": "ebfc1fc5-71a4-4f7b-9aca-3b9a503104a0",
+     "name": "Drivers",
+     "type": "UpdateClassification"
+    }
+   ],
+   "msrc_severity": "",
+   "is_downloaded": false,
+   "eula_accepted": true,
+   "can_request_user_input": true,
+   "reboot_behavior": 2,
+   "browse_only": false,
+   "max_download_size": 3314721.0,
+   "type": 2,
+   "deployment_action": 4,
+   "driver_maker": "Lenovo",
+   "driver_model": "Lenovo Fn and function keys",
+   "driver_date": "2026-09-18"
+  },
+  {
+   "update_id": "7a1eab72-4c45-4f08-a024-c8072d557f76",
+   "revision": 1,
+   "title": "Lenovo System Driver Update (26.11.0.5)",
+   "kbs": [],
+   "categories": [
+    {
+     "id": "ebfc1fc5-71a4-4f7b-9aca-3b9a503104a0",
+     "name": "Drivers",
+     "type": "UpdateClassification"
+    }
+   ],
+   "msrc_severity": "",
+   "is_downloaded": false,
+   "eula_accepted": true,
+   "can_request_user_input": true,
+   "reboot_behavior": 2,
+   "browse_only": false,
+   "max_download_size": 17858729.0,
+   "type": 2,
+   "deployment_action": 4,
+   "driver_maker": "Lenovo",
+   "driver_model": "Universal Device Client Device",
+   "driver_date": "2026-11-17"
+  },
+  {
+   "update_id": "80e45427-dfe0-4446-b042-1dcd9a94d1cb",
+   "revision": 1,
+   "title": "Lenovo System Driver Update (15.11.30.17)",
+   "kbs": [],
+   "categories": [
+    {
+     "id": "ebfc1fc5-71a4-4f7b-9aca-3b9a503104a0",
+     "name": "Drivers",
+     "type": "UpdateClassification"
+    }
+   ],
+   "msrc_severity": "",
+   "is_downloaded": false,
+   "eula_accepted": true,
+   "can_request_user_input": true,
+   "reboot_behavior": 2,
+   "browse_only": false,
+   "max_download_size": 40350.0,
+   "type": 2,
+   "deployment_action": 4,
+   "driver_maker": "Lenovo",
+   "driver_model": "Lenovo ACPI-Compliant Virtual Power Controller",
+   "driver_date": "2026-09-07"
+  },
+  {
+   "update_id": "a556105f-fe06-4c76-82fa-f8d98a14da73",
+   "revision": 1,
+   "title": "2026-12 Update (KB5143899) (26200.10253)",
+   "kbs": [
+    "KB5143899"
+   ],
+   "categories": [
+    {
+     "id": "cd5ffd1e-e932-4e3a-bf74-18bf0b1bbd83",
+     "name": "Updates",
+     "type": "UpdateClassification"
+    }
+   ],
+   "msrc_severity": "",
+   "is_downloaded": false,
+   "eula_accepted": true,
+   "can_request_user_input": false,
+   "reboot_behavior": 2,
+   "browse_only": false,
+   "max_download_size": 97304749881.0,
+   "type": 1,
+   "deployment_action": 4
+  }
+ ],
+ "reboot_pending": false
+}

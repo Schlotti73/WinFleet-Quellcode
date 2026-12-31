@@ -39,6 +39,7 @@ type resumeState struct {
 	RebootAt time.Time        `json:"reboot_at"`
 	Rule     string           `json:"rule"`
 	Warned   bool             `json:"warned"`
+	Rest     []string         `json:"rest,omitempty"` // angehakte Funktionsupdates, die auf den Neustart warten (E48)
 }
 
 const (
@@ -71,11 +72,15 @@ func (w *Winget) resume(ctx context.Context, kind string) *resumeState {
 func (w *Winget) excludedKB(extra []string) wu.ExcludedFunc {
 	pol := w.policy()
 	now := w.Now()
-	return func(kb string) (bool, string) {
-		if slices.Contains(extra, kb) {
+	return func(target string) (bool, string) {
+		if slices.Contains(extra, target) {
 			return true, "Auftrag"
 		}
-		if ok, e := pol.Excluded(protocol.ExclusionKB, kb, now); ok {
+		kind := protocol.ExclusionKB
+		if protocol.ValidUpdateID(target) {
+			kind = protocol.ExclusionUpdate
+		}
+		if ok, e := pol.Excluded(kind, target, now); ok {
 			return true, e.Describe()
 		}
 		return false, ""
@@ -99,25 +104,26 @@ func (w *Winget) runNow(ctx context.Context, _ protocol.Command, params any) job
 	}
 
 	if rs := w.resume(ctx, resumeRun); rs != nil {
-		return w.finishRun(w.resumeRun(ctx, want, rs, part))
+		return w.finishRun(w.resumeRun(ctx, want, rs, p.Updates, part))
 	}
 
 	var data protocol.RunData
 	data.Schedule = w.scheduleInfo(ctx)
 	var wuPending bool
+	var rest []string
 	// Feste Reihenfolge: winget, Windows Update, Neustart-Entscheidung.
 	if want[protocol.PartWinget] {
 		data.Winget = part(protocol.PartWinget, func() *protocol.PartResult { return w.wingetPart(ctx) })
 	}
 	if want[protocol.PartWU] {
 		data.WU = part(protocol.PartWU, func() *protocol.PartResult {
-			r, pending := w.wuPart(ctx)
-			wuPending = pending
-			return r
+			res := w.wuPart(ctx, p.Updates)
+			wuPending, rest = res.RebootPending, res.AfterReboot
+			return res.Part
 		})
 	}
 	if want[protocol.PartReboot] {
-		r := part(protocol.PartReboot, func() *protocol.PartResult { return w.rebootPart(ctx, &data, wuPending) })
+		r := part(protocol.PartReboot, func() *protocol.PartResult { return w.rebootPart(ctx, &data, wuPending, rest) })
 		if r == nil {
 			// Neustart läuft; der Dienst endet, die Warteschlange setzt fort.
 			return jobs.Outcome{Status: protocol.AckFailed, Error: protocol.ErrCodeInterrupted, Detail: "Neustart"}
@@ -150,21 +156,27 @@ func (w *Winget) finishRun(data protocol.RunData) jobs.Outcome {
 }
 
 // wuPart ist der Teil Windows Update. Ohne Engine meldet er not_implemented.
-func (w *Winget) wuPart(ctx context.Context) (*protocol.PartResult, bool) {
+// chosen sind angehakte Updates (E48), leer ist der Umfang von E14.
+func (w *Winget) wuPart(ctx context.Context, chosen []string) wu.PartResult {
 	if w.WU == nil {
-		return &protocol.PartResult{Status: protocol.PartFailed, Error: protocol.ErrCodeNotImplemented,
-			Detail: "Windows Update ist in dieser Agent-Version nicht verfügbar"}, false
+		return wu.PartResult{Part: &protocol.PartResult{Status: protocol.PartFailed, Error: protocol.ErrCodeNotImplemented,
+			Detail: "Windows Update ist in dieser Agent-Version nicht verfügbar"}}
 	}
-	res := w.wuRun(ctx, w.excludedKB(nil))
-	return res.Part, res.RebootPending
+	return w.wuRun(ctx, w.excludedKB(nil), chosen)
 }
 
 // wuRun ist ein Durchgang Windows Update. Vorher stellt er die Einstellung
 // nach E19 her; eine Korrektur oder ein Fehler dabei steht im Ergebnis, hält
 // den Lauf aber nicht auf.
-func (w *Winget) wuRun(ctx context.Context, excluded wu.ExcludedFunc) wu.PartResult {
+func (w *Winget) wuRun(ctx context.Context, excluded wu.ExcludedFunc, chosen []string) wu.PartResult {
 	state, note := w.ensureAutoUpdate()
-	res := w.WU.Run(ctx, excluded, func(p protocol.Progress) { winget.Report(ctx, p) })
+	report := func(p protocol.Progress) { winget.Report(ctx, p) }
+	var res wu.PartResult
+	if len(chosen) > 0 {
+		res = w.WU.RunChosen(ctx, chosen, excluded, report)
+	} else {
+		res = w.WU.Run(ctx, excluded, report)
+	}
 	// Der Lauf hat selbst gesucht: Was er nicht installiert hat, ist der neue
 	// Stand für die Übersicht (E34). Ohne geglückte Suche bleibt der alte.
 	if res.Searched {
@@ -265,7 +277,7 @@ func rebootResult(d protocol.RebootData) *protocol.PartResult {
 
 // rebootPart entscheidet nach E15 und startet gegebenenfalls neu. nil heißt:
 // Der Neustart läuft, der Dienst endet; der Lauf wird danach fortgesetzt.
-func (w *Winget) rebootPart(ctx context.Context, data *protocol.RunData, wuPending bool) *protocol.PartResult {
+func (w *Winget) rebootPart(ctx context.Context, data *protocol.RunData, wuPending bool, rest []string) *protocol.PartResult {
 	pol := w.policy()
 	inWindow := data.Schedule != nil && data.Schedule.InWindow
 	users := w.users()
@@ -273,7 +285,7 @@ func (w *Winget) rebootPart(ctx context.Context, data *protocol.RunData, wuPendi
 	if !a.Reboot {
 		return rebootResult(a.Data)
 	}
-	return w.startReboot(ctx, resumeState{Kind: resumeRun, Data: *data, Rule: pol.Reboot, Warned: a.Warn}, a.DelaySeconds,
+	return w.startReboot(ctx, resumeState{Kind: resumeRun, Data: *data, Rule: pol.Reboot, Warned: a.Warn, Rest: rest}, a.DelaySeconds,
 		func() bool {
 			// Unmittelbar vor dem Neustart erneut prüfen: Seit der
 			// Installation kann sich jemand angemeldet haben.
@@ -342,8 +354,10 @@ func (w *Winget) startReboot(ctx context.Context, rs resumeState, delay int, abo
 
 // resumeRun setzt einen Lauf nach dem Neustart fort: einmal Windows Update
 // nachinstallieren, dann melden. Ein weiterer Neustart wartet aufs nächste
-// Fenster.
-func (w *Winget) resumeRun(ctx context.Context, want map[protocol.Part]bool, rs *resumeState,
+// Fenster. Nach angehakten Updates (E48) wird nichts anderes nachinstalliert:
+// Es folgen nur Funktionsupdates, die auf den Neustart warteten, sonst eine
+// Suche für den Stand im Webinterface.
+func (w *Winget) resumeRun(ctx context.Context, want map[protocol.Part]bool, rs *resumeState, chosen []string,
 	part func(protocol.Part, func() *protocol.PartResult) *protocol.PartResult) protocol.RunData {
 	data := rs.Data
 	d := protocol.RebootData{Rule: rs.Rule, Warned: rs.Warned, At: rs.RebootAt.Format(time.RFC3339)}
@@ -365,9 +379,15 @@ func (w *Winget) resumeRun(ctx context.Context, want map[protocol.Part]bool, rs 
 	// es zählen nur der zweite Durchgang und der Zustand von Windows.
 	after := protocol.RunData{}
 	var wuPending bool
-	if want[protocol.PartWU] && w.WU != nil {
+	switch {
+	case !want[protocol.PartWU] || w.WU == nil:
+	case len(chosen) > 0 && len(rs.Rest) == 0:
+		if _, err := w.searchUpdates(ctx); err != nil {
+			w.Log.Warn("Suche nach dem Neustart gescheitert", "err", err)
+		}
+	default:
 		second := part(protocol.PartWU, func() *protocol.PartResult {
-			res := w.wuRun(ctx, w.excludedKB(nil))
+			res := w.wuRun(ctx, w.excludedKB(nil), rs.Rest)
 			wuPending = res.RebootPending
 			return res.Part
 		})
@@ -452,7 +472,7 @@ func (w *Winget) wuInstall(ctx context.Context, _ protocol.Command, params any) 
 	if w.WU == nil {
 		return jobs.Outcome{Status: protocol.AckFailed, Error: protocol.ErrCodeNotImplemented, Detail: "Windows Update nicht verfügbar"}
 	}
-	res := w.wuRun(ctx, w.excludedKB(p.ExcludeKB))
+	res := w.wuRun(ctx, w.excludedKB(p.ExcludeKB), nil)
 	out := done(res.Part, res.Part.Detail)
 	if res.Part.Status == protocol.PartFailed {
 		out.Status, out.Error = protocol.AckFailed, res.Part.Error

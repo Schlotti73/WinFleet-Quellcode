@@ -6,8 +6,9 @@
 //   - eine Kategorie ist Security Updates, Critical Updates oder Update
 //     Rollups (verglichen wird die CategoryID, Namen sind lokalisiert);
 //   - keine Kategorie ist Upgrades (Funktionsupdates) oder Drivers;
-//   - keine Benutzereingabe nötig, kein optionales Update (BrowseOnly);
-//   - keine KB-Nummer ausgenommen.
+//   - keine Benutzereingabe nötig, kein optionales Update (BrowseOnly oder
+//     DeploymentAction optional);
+//   - weder eine KB-Nummer noch die UpdateID ausgenommen.
 //
 // Im Zweifel nicht: Was keine Bedingung sicher erfüllt, wird als skipped
 // mit Grund gemeldet. Defender-Definitionen (Definition Updates) fallen
@@ -36,6 +37,12 @@ const (
 	CatDrivers      = "ebfc1fc5-71a4-4f7b-9aca-3b9a503104a0"
 )
 
+// Werte der COM-API, die das Paket auswertet.
+const (
+	typeDriver       = 2 // UpdateType utDriver
+	deployedOptional = 4 // DeploymentAction daOptionalInstallation
+)
+
 var allowed = map[string]bool{CatSecurity: true, CatCritical: true, CatUpdateRollup: true}
 
 // Gründe für skipped.
@@ -44,7 +51,7 @@ const (
 	ReasonDriver    = "driver"         // Treiber
 	ReasonCategory  = "category"       // keine erlaubte Kategorie
 	ReasonUserInput = "user_input"     // verlangt Benutzereingabe
-	ReasonOptional  = "optional"       // optionales Update (BrowseOnly)
+	ReasonOptional  = "optional"       // optionales Update
 	ReasonScript    = "rejected_by_script"
 )
 
@@ -69,6 +76,52 @@ type Update struct {
 	RebootBehavior      int        `json:"reboot_behavior"`
 	BrowseOnly          bool       `json:"browse_only"`
 	MaxDownloadSize     float64    `json:"max_download_size"`
+	Type                int        `json:"type"`
+	DeploymentAction    int        `json:"deployment_action"`
+	DriverMaker         string     `json:"driver_maker"`
+	DriverModel         string     `json:"driver_model"`
+	DriverDate          string     `json:"driver_date"`
+}
+
+// traits sind die Merkmale, nach denen Filter und Art entscheiden.
+type traits struct{ allowed, upgrade, driver, optional bool }
+
+func (u Update) traits() traits {
+	t := traits{driver: u.Type == typeDriver, optional: u.BrowseOnly || u.DeploymentAction == deployedOptional}
+	for _, c := range u.Categories {
+		id := strings.ToLower(c.ID)
+		t.allowed = t.allowed || allowed[id]
+		t.upgrade = t.upgrade || id == CatUpgrades
+		t.driver = t.driver || id == CatDrivers || strings.EqualFold(c.Type, "Driver")
+	}
+	return t
+}
+
+// Kind ordnet das Update für die Auswahl ein (E48). Leer ist ein normales
+// Update; ob es der geplante Lauf installiert, entscheidet weiter Filter.
+func (u Update) Kind() string {
+	switch t := u.traits(); {
+	case t.upgrade:
+		return protocol.UpdateFeature
+	case t.driver:
+		return protocol.UpdateDriver
+	case t.optional:
+		return protocol.UpdateOptional
+	case !t.allowed:
+		return protocol.UpdateOther
+	}
+	return ""
+}
+
+// classification ist die Klassifizierung laut Microsoft, etwa "Updates".
+// Produktnamen stehen in derselben Liste und zählen nicht.
+func (u Update) classification() string {
+	for _, c := range u.Categories {
+		if strings.EqualFold(c.Type, "UpdateClassification") {
+			return c.Name
+		}
+	}
+	return ""
 }
 
 // ID ist die Kennung im Ergebnis: die erste gültige KB-Nummer, sonst
@@ -94,8 +147,26 @@ func (u Update) categoryNames() string {
 	return strings.Join(n, ", ")
 }
 
-// ExcludedFunc meldet, ob eine KB-Nummer ausgenommen ist, und den Grund.
-type ExcludedFunc func(kb string) (bool, string)
+// ExcludedFunc meldet, ob eine KB-Nummer oder UpdateID (kleingeschrieben)
+// ausgenommen ist, und den Grund.
+type ExcludedFunc func(target string) (bool, string)
+
+// excluded prüft alle KB-Nummern und die UpdateID. id ist die Kennung fürs
+// Ergebnis: die gesperrte KB-Nummer, sonst die des Updates.
+func (u Update) excluded(f ExcludedFunc) (id, why string, ok bool) {
+	if f == nil {
+		return "", "", false
+	}
+	for _, kb := range u.KBs {
+		if ok, why := f(kb); ok {
+			return kb, why, true
+		}
+	}
+	if ok, why := f(strings.ToLower(u.UpdateID)); ok {
+		return u.ID(), why, true
+	}
+	return "", "", false
+}
 
 // Decision ist die Entscheidung des Filters für ein Update.
 type Decision struct {
@@ -114,34 +185,20 @@ func Filter(updates []Update, excluded ExcludedFunc) []Decision {
 			d.Result = protocol.PackageResult{ID: u.ID(), Name: protocol.CleanField(u.Title), Outcome: protocol.OutcomeSkipped,
 				Reason: reason, Detail: protocol.CleanField(detail)}
 		}
-		var hasAllowed, upgrade, driver bool
-		for _, c := range u.Categories {
-			id := strings.ToLower(c.ID)
-			hasAllowed = hasAllowed || allowed[id]
-			upgrade = upgrade || id == CatUpgrades
-			driver = driver || id == CatDrivers || strings.EqualFold(c.Type, "Driver")
-		}
-		excludedKB, why := "", ""
-		if excluded != nil {
-			for _, kb := range u.KBs {
-				if ok, reason := excluded(kb); ok {
-					excludedKB, why = kb, reason
-					break
-				}
-			}
-		}
+		t := u.traits()
+		id, why, blocked := u.excluded(excluded)
 		switch {
-		case upgrade:
+		case t.upgrade:
 			skip(ReasonUpgrade, "Funktionsupdate, nie automatisch")
-		case driver:
+		case t.driver:
 			skip(ReasonDriver, "Treiber, nie automatisch")
-		case excludedKB != "":
-			d.Result = protocol.PackageResult{ID: excludedKB, Name: protocol.CleanField(u.Title), Outcome: protocol.OutcomeExcluded, Reason: why}
-		case !hasAllowed:
+		case blocked:
+			d.Result = protocol.PackageResult{ID: id, Name: protocol.CleanField(u.Title), Outcome: protocol.OutcomeExcluded, Reason: why}
+		case !t.allowed:
 			skip(ReasonCategory, "Kategorie nicht im Umfang: "+u.categoryNames())
 		case u.CanRequestUserInput:
 			skip(ReasonUserInput, "verlangt eine Eingabe, als Dienst nicht beantwortbar")
-		case u.BrowseOnly:
+		case t.optional:
 			skip(ReasonOptional, "optionales Update")
 		case len(u.UpdateID) != 36:
 			skip(ReasonCategory, "UpdateID unlesbar")
@@ -164,6 +221,8 @@ type Engine struct {
 	Log            *slog.Logger
 	ScanTimeout    time.Duration
 	InstallTimeout time.Duration
+	DriverTimeout  time.Duration // je Treiber (E48)
+	FeatureTimeout time.Duration // Funktionsupdate (E48)
 }
 
 // New setzt großzügige Zeitlimits: Eine Suche kann Minuten dauern, eine
@@ -172,13 +231,17 @@ func New(s Scripter, log *slog.Logger) *Engine {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Engine{Scripts: s, Log: log, ScanTimeout: 30 * time.Minute, InstallTimeout: 3 * time.Hour}
+	return &Engine{Scripts: s, Log: log, ScanTimeout: 30 * time.Minute, InstallTimeout: 3 * time.Hour,
+		DriverTimeout: 20 * time.Minute, FeatureTimeout: 6 * time.Hour}
 }
 
 // ScanOut ist die Ausgabe von wu-scan.ps1.
 type ScanOut struct {
-	ResultCode    int      `json:"result_code"`
-	HResult       int32    `json:"hresult"`
+	ResultCode int   `json:"result_code"`
+	HResult    int32 `json:"hresult"`
+	// ExtrasHResult ist gesetzt, wenn die Suche nach Treibern und optionalen
+	// Updates scheiterte und nur die einfache Suche gilt.
+	ExtrasHResult int32    `json:"extras_hresult"`
 	Updates       []Update `json:"updates"`
 	RebootPending bool     `json:"reboot_pending"`
 }
@@ -223,13 +286,20 @@ func (e *Engine) Scan(ctx context.Context) (ScanOut, error) {
 	if err := json.Unmarshal(r.Data, &out); err != nil {
 		return out, fmt.Errorf("Ausgabe der Suche unlesbar: %w", err)
 	}
+	if out.ExtrasHResult != 0 {
+		e.Log.Warn("Suche nach Treibern und optionalen Updates gescheitert", "hresult", hres(out.ExtrasHResult))
+	}
 	return out, nil
 }
 
 // Install lädt und installiert die Updates mit diesen IDs.
 func (e *Engine) Install(ctx context.Context, ids []string) (InstallOut, error) {
+	return e.install(ctx, map[string]any{"update_ids": ids}, e.InstallTimeout)
+}
+
+func (e *Engine) install(ctx context.Context, params map[string]any, timeout time.Duration) (InstallOut, error) {
 	var out InstallOut
-	r, err := e.Scripts.Run(ctx, ps.WUInstall, map[string]any{"update_ids": ids}, e.InstallTimeout)
+	r, err := e.Scripts.Run(ctx, ps.WUInstall, params, timeout)
 	if err != nil {
 		return out, &RunError{Err: err, Stderr: r.Stderr}
 	}
@@ -276,6 +346,9 @@ type PartResult struct {
 	RebootPending bool
 	Scan          ScanOut
 	Searched      bool // die Suche ist geglückt, Scan gilt
+	// AfterReboot sind UpdateIDs angehakter Funktionsupdates, die erst nach
+	// einem Neustart beginnen dürfen (E48).
+	AfterReboot []string
 }
 
 // Run sucht, filtert und installiert. Ein Fehler steht im Teilergebnis.

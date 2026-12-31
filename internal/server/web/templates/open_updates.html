@@ -5,35 +5,45 @@
 {{with .Data}}
 <div class="pagehead">
   <h1>Offene Updates</h1>
-  <p class="muted">Was ein Lauf jetzt einspielen würde. WinFleet schaltet die automatische Installation durch Windows ab; installiert wird im Wartungsfenster, per Klick hier oder von Hand am PC.</p>
+  <p class="muted">Was auf den PCs fehlt. WinFleet schaltet die automatische Installation durch Windows ab; installiert wird im Wartungsfenster, per Klick hier oder von Hand am PC.</p>
 </div>
 
 <section class="card" id="windows" aria-labelledby="wu" data-live>
-  <div class="cardhead row">
-    <h2 id="wu">Windows-Updates</h2>
-    {{if .Windows.PCs}}
+  <div class="cardhead"><h2 id="wu">Windows-Updates</h2></div>
+  {{if or .Windows.Updates .Optional.Updates}}
+  <form method="post" action="/pcs/updates">
+    <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="zurueck" value="/offene-updates">
+    {{if .Windows.Updates}}
+    <div class="scroll"><table class="tbl">
+      <thead><tr><th class="tick">{{if .CanChoose}}<input type="checkbox" data-select-all hidden title="Alle offenen Updates markieren" aria-label="Alle offenen Updates markieren">{{end}}<span class="sr">Auswahl</span></th><th>Update</th><th>KB</th><th class="right">PCs</th><th>Betroffen</th><th></th></tr></thead>
+      <tbody>{{range .Windows.Updates}}{{template "wuOpenRow" (wuRow . "" true)}}{{end}}</tbody>
+    </table></div>
+    {{else}}<p class="pad muted">Keine offenen Windows-Updates gemeldet.</p>{{end}}
+    {{if .Optional.Updates}}
+    <div class="cardhead"><h3>Optional</h3><p class="muted small">Treiber, optionale und Funktionsupdates. WinFleet installiert sie nur, wenn Sie sie hier auswählen; sie zählen nicht als offen.</p></div>
+    <div class="scroll"><table class="tbl">
+      <thead><tr><th class="tick"><span class="sr">Auswahl</span></th><th>Update</th><th>Art</th><th class="right">PCs</th><th>Betroffen</th><th></th></tr></thead>
+      <tbody>{{range .Optional.Updates}}{{template "wuOpenRow" (wuRow . "" false)}}{{end}}</tbody>
+    </table></div>
+    {{end}}
+    {{if .CanChoose}}
+    <div class="cardfoot row">
+      <span class="muted small">Ein Häkchen gilt für alle PCs in der Zeile; einzelne PCs lassen sich in der Bestätigung abwählen.</span>
+      <button type="submit" class="btn"{{if .Busy}} disabled title="Ein Lauf auf mehreren PCs wartet oder läuft; danach ist der Knopf wieder frei"{{else}} title="Bestätigung mit allen betroffenen PCs folgt"{{end}}>{{template "icon" "play"}}Ausgewählte installieren …</button>
+    </div>
+    {{end}}
+  </form>
+  {{else}}<p class="pad muted">Keine offenen Windows-Updates gemeldet.</p>{{end}}
+  {{if .Old}}
+  <div class="cardfoot row">
+    <span class="muted small">{{range $i, $p := .Old}}{{if $i}}, {{end}}{{$p.Name}}{{end}}: Auswählen geht ab Agent 0.11.0 und nach der nächsten Suche. Bis dahin nur alle offenen Updates zusammen.</span>
     <form method="post" action="/pcs/ausfuehren" class="inline">
       <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="zurueck" value="/offene-updates"><input type="hidden" name="vorwahl" value="wu">
-      {{range .Windows.PCs}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
-      <button type="submit" class="btn"{{if $.Data.Busy}} disabled title="Ein Lauf auf mehreren PCs wartet oder läuft; danach ist der Knopf wieder frei"{{else}} title="Bestätigung mit allen betroffenen PCs folgt"{{end}}>{{template "icon" "play"}}Windows Update auf {{if eq (len .Windows.PCs) 1}}diesem PC{{else}}diesen {{len .Windows.PCs}} PCs{{end}} …</button>
+      {{range .Old}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
+      <button type="submit" class="btn"{{if .Busy}} disabled title="Ein Lauf auf mehreren PCs wartet oder läuft; danach ist der Knopf wieder frei"{{else}} title="Bestätigung mit allen betroffenen PCs folgt"{{end}}>{{template "icon" "play"}}Windows Update auf {{if eq (len .Old) 1}}diesem PC{{else}}diesen {{len .Old}} PCs{{end}} …</button>
     </form>
-    {{end}}
   </div>
-  {{if .Windows.Updates}}
-  <div class="scroll"><table class="tbl">
-    <thead><tr><th>Update</th><th>KB</th><th class="right">PCs</th><th>Betroffen</th></tr></thead>
-    <tbody>
-      {{range .Windows.Updates}}
-      <tr>
-        <td class="strong">{{.Title}}</td>
-        <td class="mono">{{range $i, $kb := .KBs}}{{if $i}}, {{end}}{{$kb}}{{end}}</td>
-        <td class="right">{{len .PCs}}</td>
-        <td>{{range $i, $p := .PCs}}{{if $i}}, {{end}}<a href="/pcs/{{$p.ID}}#windows-update">{{$p.Name}}</a>{{end}}</td>
-      </tr>
-      {{end}}
-    </tbody>
-  </table></div>
-  {{else}}<p class="pad muted">Keine offenen Windows-Updates gemeldet.</p>{{end}}
+  {{end}}
   {{if .Windows.Excluded}}<p class="cardfoot small muted">Dazu {{.Windows.Excluded}} durch <a href="/ausnahmen">Ausnahmen</a> gesperrt, über alle PCs gezählt.</p>{{end}}
   {{template "openStale" .Windows.Stale}}
 </section>

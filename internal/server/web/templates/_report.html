@@ -57,7 +57,7 @@
   {{if .WUItems}}
   <section class="rsec" aria-labelledby="r-wu">
     <h2 id="r-wu">Windows Update</h2>
-    <p class="muted small">Nur Sicherheitsupdates, kritische Updates und Rollups. Treiber und Funktionsupdates nie (E14).</p>
+    <p class="muted small">{{if .Run.Chosen}}Genau die Updates, die im Webinterface ausgewählt wurden.{{else}}Nur Sicherheitsupdates, kritische Updates und Rollups. Treiber, optionale und Funktionsupdates installiert WinFleet nur, wenn sie im Webinterface ausgewählt werden.{{end}}</p>
     <div class="scroll">
       <table class="tbl">
         <thead><tr><th>Update</th><th>Ergebnis</th><th>Fehlercode</th></tr></thead>

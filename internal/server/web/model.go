@@ -39,6 +39,7 @@ type pcRow struct {
 	NotUpdatable int
 	Windows      int  // Windows-Updates im Umfang, ohne ausgenommene (E34)
 	WindowsExcl  int  // Windows-Updates, die eine KB-Ausnahme sperrt
+	WindowsExtra int  // Treiber, optionale und Funktionsupdates, nur auf Auswahl (E48)
 	WindowsKnown bool // mindestens eine erfolgreiche Suche
 	LastRun      string
 	LastRunTone  string
@@ -171,7 +172,7 @@ func buildFleetFor(agents []store.Agent, stats map[string]store.AgentStats, excl
 					r.Windows++
 				}
 			}
-			r.WindowsExcl = excluded[a.ID].Windows
+			r.WindowsExcl, r.WindowsExtra = excluded[a.ID].Windows, excluded[a.ID].Extra
 			r.Windows -= r.WindowsExcl
 		}
 		v := version(a.AgentVersion)
@@ -493,8 +494,9 @@ func (s *Server) loadFleet(ctx context.Context) (fleet, error) {
 	return f, nil
 }
 
-// excludedCounts sind die ausgenommenen Updates eines PCs.
-type excludedCounts struct{ Packages, Windows int }
+// excludedCounts sind die ausgenommenen Updates eines PCs. Extra zählt
+// daneben, was WinFleet nur auf Auswahl installiert, ohne Ausgenommenes.
+type excludedCounts struct{ Packages, Windows, Extra int }
 
 // excludedUpdates zählt je PC die Updates, die nach seiner aufgelösten
 // Policy ausgenommen sind. Es gilt dieselbe Prüfung wie im Agent
@@ -528,8 +530,11 @@ func (s *Server) excludedUpdates(ctx context.Context, agents []store.Agent, stat
 			}
 		}
 		for _, u := range windows {
-			if ok, _ := pol.ExcludedUpdate(u, now); ok && u.Skipped == "" {
+			switch ok, _ := pol.ExcludedUpdate(u, now); {
+			case ok && u.Skipped == "":
 				n.Windows++
+			case !ok && u.Skipped != "":
+				n.Extra++
 			}
 		}
 		out[a.ID] = n

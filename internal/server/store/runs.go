@@ -47,6 +47,7 @@ type Run struct {
 	Detail         string
 	Parts          map[string]PartSummary
 	Schedule       *protocol.ScheduleInfo
+	Chosen         bool // einzeln ausgewählte Windows-Updates (E48)
 	Timeline       []protocol.Progress
 	// Zähler je Ergebnis, nur in ListRuns gefüllt.
 	Counts map[string]int
@@ -73,11 +74,11 @@ func clipString(s string, n int) string {
 // run.now ist und noch keinen Lauf hat. Läuft in der Transaktion des
 // Aufrufers.
 func insertRun(ctx context.Context, tx *sql.Tx, jobID string) error {
-	var agentID, name, createdBy, status, errCode, detail, result string
+	var agentID, name, createdBy, status, errCode, detail, result, params string
 	var issued int64
 	var started, finished sql.NullInt64
-	err := tx.QueryRowContext(ctx, `SELECT agent_id, name, created_by, status, error, detail, result, issued_at, started_at, finished_at
-		FROM jobs WHERE id = ?`, jobID).Scan(&agentID, &name, &createdBy, &status, &errCode, &detail, &result, &issued, &started, &finished)
+	err := tx.QueryRowContext(ctx, `SELECT agent_id, name, created_by, status, error, detail, result, issued_at, started_at, finished_at, params
+		FROM jobs WHERE id = ?`, jobID).Scan(&agentID, &name, &createdBy, &status, &errCode, &detail, &result, &issued, &started, &finished, &params)
 	if err != nil {
 		return err
 	}
@@ -119,6 +120,8 @@ func insertRun(ctx context.Context, tx *sql.Tx, jobID string) error {
 		}
 	}
 	partsJSON, _ := json.Marshal(parts)
+	var cmd protocol.RunNowParams
+	_ = json.Unmarshal([]byte(params), &cmd)
 	scheduleJSON := ""
 	if data.Schedule != nil {
 		b, _ := json.Marshal(data.Schedule)
@@ -129,9 +132,9 @@ func insertRun(ctx context.Context, tx *sql.Tx, jobID string) error {
 		trigger = TriggerSchedule
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO runs(id, agent_id, hostname, group_name, agent_version, runtime_version, os_version, os_build,
-		run_trigger, created_by, issued_at, started_at, finished_at, status, error, detail, parts, schedule) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		run_trigger, created_by, issued_at, started_at, finished_at, status, error, detail, parts, schedule, chosen) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		jobID, agentID, host, group, version, runtime, osVersion, build, trigger, createdBy, issued, started, fin,
-		status, errCode, clipString(detail, 2000), string(partsJSON), scheduleJSON); err != nil {
+		status, errCode, clipString(detail, 2000), string(partsJSON), scheduleJSON, len(cmd.Updates) > 0); err != nil {
 		return err
 	}
 	for i, it := range items {
@@ -199,7 +202,7 @@ func (s *Store) SetRunTimeline(ctx context.Context, runID string, events []proto
 }
 
 const runCols = `r.id, r.agent_id, r.hostname, r.group_name, r.agent_version, r.runtime_version, r.os_version, r.os_build, r.run_trigger,
-	r.created_by, r.issued_at, r.started_at, r.finished_at, r.status, r.error, r.detail, r.parts, r.schedule`
+	r.created_by, r.issued_at, r.started_at, r.finished_at, r.status, r.error, r.detail, r.parts, r.schedule, r.chosen`
 
 func scanRun(sc interface{ Scan(...any) error }, extra ...any) (Run, error) {
 	var r Run
@@ -207,7 +210,7 @@ func scanRun(sc interface{ Scan(...any) error }, extra ...any) (Run, error) {
 	var started sql.NullInt64
 	var parts, sched string
 	dest := append([]any{&r.ID, &r.AgentID, &r.Hostname, &r.Group, &r.AgentVersion, &r.RuntimeVersion, &r.OSVersion, &r.OSBuild,
-		&r.Trigger, &r.CreatedBy, &issued, &started, &finished, &r.Status, &r.Error, &r.Detail, &parts, &sched}, extra...)
+		&r.Trigger, &r.CreatedBy, &issued, &started, &finished, &r.Status, &r.Error, &r.Detail, &parts, &sched, &r.Chosen}, extra...)
 	if err := sc.Scan(dest...); err != nil {
 		return r, err
 	}

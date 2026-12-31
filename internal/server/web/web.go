@@ -51,6 +51,10 @@ const CookieName = "__Host-winfleet"
 
 const maxForm = 16 << 10
 
+// maxSessionForm gilt nach der Anmeldung: Listen über alle PCs nennen je PC
+// und Update eine Kennung.
+const maxSessionForm = 1 << 20
+
 // Server ist das Webinterface.
 type Server struct {
 	mux *http.ServeMux // für backTo
@@ -204,6 +208,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /pcs/{id}/gruppe", s.requireSession(s.postGroupAssign))
 	mux.Handle("POST /pcs/ausfuehren", s.requireSession(s.postRunConfirm))
 	mux.Handle("POST /pcs/ausfuehren/start", s.requireSession(s.postRunStart))
+	mux.Handle("POST /pcs/updates", s.requireSession(s.postUpdateChoice))
+	mux.Handle("POST /pcs/updates/start", s.requireSession(s.postChoiceStart))
 	mux.Handle("GET /pcs/{id}/ausfuehren", s.requireSession(s.getRunConfirm))
 	mux.Handle("GET /pcs/alle/windows-update", s.requireSession(s.getWUAll))
 	mux.Handle("GET /pcs/alle/defender", s.requireSession(s.getDefenderAll))
@@ -395,7 +401,7 @@ func (s *Server) requireSession(next http.HandlerFunc) http.Handler {
 		}
 		ctx := context.WithValue(r.Context(), ctxKey{}, sessionCtx{Session: sess, token: c.Value})
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			r.Body = http.MaxBytesReader(w, r.Body, maxForm)
+			r.Body = http.MaxBytesReader(w, r.Body, maxSessionForm)
 			if err := r.ParseForm(); err != nil ||
 				subtle.ConstantTimeCompare([]byte(r.PostFormValue("csrf")), []byte(sess.CSRF)) != 1 {
 				s.renderStale(w, r.WithContext(ctx))
@@ -571,6 +577,9 @@ var funcs = template.FuncMap{
 	// inSettings: Diese Seite steht im Untermenü „Einstellungen“ (E46).
 	"inSettings": func(nav string) bool {
 		return slices.Contains([]string{"settings", "settings-backup", "exclusions", "groups", "tokens", "webui"}, nav)
+	},
+	"wuRow": func(row any, pc string, checked bool) map[string]any {
+		return map[string]any{"Row": row, "PC": pc, "Checked": checked}
 	},
 	"matchRows": func(m *backuprepo.PathMatch) []matchRow { return matchRows(*m) },
 	"windowsArgs": func(key string, ws []windowRow, order []int, names []string, durations []int) windowsArgs {
