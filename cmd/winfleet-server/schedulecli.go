@@ -97,6 +97,9 @@ func showSchedule(data string, s backuprepo.Schedule) error {
 		{backuprepo.TaskSample, "Stichprobe"},
 		{backuprepo.TaskStructure, "Struktur"},
 	}
+	if backuprepo.DisksSupported {
+		labels = append(labels, struct{ task, name string }{backuprepo.TaskDisks, "Festplatten"})
+	}
 	for _, l := range labels {
 		ts, ok := state[l.task]
 		if !ok {

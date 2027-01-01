@@ -207,8 +207,9 @@ func TestStorageTaskRequest(t *testing.T) {
 	e.srv.MaintenanceWake = func() { woken++ }
 
 	body := e.do("GET", "/speicher", nil).Body.String()
-	if strings.Count(body, `name="aufgabe"`) != 3 {
-		t.Fatalf("drei Knöpfe erwartet:\n%s", body)
+	buttons := requestButtons()
+	if strings.Count(body, `name="aufgabe"`) != buttons {
+		t.Fatalf("%d Knöpfe erwartet:\n%s", buttons, body)
 	}
 	if w := e.do("POST", "/speicher/aufgabe", url.Values{"csrf": {csrf}, "aufgabe": {"wfbak"}}); w.Code != http.StatusBadRequest {
 		t.Fatalf(".wfbak: %d", w.Code)
@@ -226,10 +227,19 @@ func TestStorageTaskRequest(t *testing.T) {
 		t.Fatalf("Anforderung: %v %v", reqs, err)
 	}
 	body = e.do("GET", "/speicher?ok=angefordert", nil).Body.String()
-	if !strings.Contains(body, "Angefordert. Der Dienst beginnt gleich") || strings.Count(body, `name="aufgabe"`) != 2 ||
+	if !strings.Contains(body, "Angefordert. Der Dienst beginnt gleich") || strings.Count(body, `name="aufgabe"`) != buttons-1 ||
 		!strings.Contains(body, "backup-repo.request") {
 		t.Fatalf("nach dem Anfordern:\n%s", body)
 	}
+}
+
+// requestButtons ist die Zahl der Aufgaben mit Knopf; die Festplatten
+// kommen nur unter Windows dazu.
+func requestButtons() int {
+	if backuprepo.DisksSupported {
+		return 4
+	}
+	return 3
 }
 
 // TestMaintenanceNote: Läuft die Wartung, steht es auf der Übersicht und
@@ -261,7 +271,7 @@ func TestMaintenanceNote(t *testing.T) {
 			t.Errorf("%s ohne Hinweis:\n%s", p, b)
 		}
 	}
-	if b := get("/speicher"); strings.Count(b, running) != 1 || strings.Count(b, `name="aufgabe"`) != 2 {
+	if b := get("/speicher"); strings.Count(b, running) != 1 || strings.Count(b, `name="aufgabe"`) != requestButtons()-1 {
 		t.Errorf("Aufgabe läuft nicht:\n%s", b)
 	}
 	e.srv.Maintenance.End()

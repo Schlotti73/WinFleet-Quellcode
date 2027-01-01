@@ -26,7 +26,7 @@ const maintenanceTick = 5 * time.Minute
 
 // maintenanceLoop führt die Wartung aus (I8, S10, S11): täglich .wfbak,
 // Aufräumen und alte Agent-Versionen, wöchentlich Stichprobe, monatlich
-// Struktur. Verpasste Termine holt sie nach, Fehlschläge versucht sie
+// Struktur, dazu täglich den Zustand der Festplatten (E49). Verpasste Termine holt sie nach, Fehlschläge versucht sie
 // stündlich erneut. Danach hält sie den Messpunkt des Tages fest
 // (recordHistory), und es geht, wenn eingerichtet, eine Mail über neue und
 // behobene Probleme (I15).
@@ -60,6 +60,9 @@ func maintenanceLoop(ctx context.Context, data string, st *store.Store, log *slo
 		cleaned = dailyReleaseCleanup(ctx, data, st, log, cleaned, time.Now(), time.Local)
 		runMaintenance(ctx, data, st, log, time.Now(), time.Local, run)
 		if ctx.Err() == nil {
+			if backuprepo.DisksSupported {
+				runDiskCheck(ctx, data, log, time.Now(), time.Local, backuprepo.CheckDisks)
+			}
 			recordHistory(ctx, data, st, log, time.Local)
 		}
 		changed()
@@ -260,6 +263,50 @@ func runMaintenance(ctx context.Context, data string, st *store.Store, log *slog
 	}
 	// Solange war das Repository für Sicherungen gesperrt.
 	log.Info("Wartung: beendet", "dauer", duration(locked), "davon_öffnen", opened, "davon_kennzahlen", duration(health))
+}
+
+// runDiskCheck prüft einmal je Termin den Zustand der Festplatten (E49),
+// nach der übrigen Wartung, wenn die Platten ohnehin laufen. Das
+// Repository braucht sie nicht, darum läuft sie auch ohne und ohne Sperre.
+func runDiskCheck(ctx context.Context, data string, log *slog.Logger, now time.Time, loc *time.Location, check func(context.Context, string, time.Time) (string, error)) {
+	sched, err := backuprepo.LoadSchedule(data)
+	if err != nil {
+		return // meldet runMaintenance
+	}
+	state, err := backuprepo.LoadState(data)
+	if err != nil {
+		log.Warn("Wartung: Stand", "err", err)
+	}
+	reqs, err := backuprepo.Requests(data)
+	if err != nil {
+		log.Warn("Wartung: Anforderungen", "err", err)
+	}
+	const task = backuprepo.TaskDisks
+	q, asked := reqs[task]
+	if !asked && !backuprepo.Due(state[task], backuprepo.Every[task], sched.Slot(now, loc), now) {
+		return
+	}
+	began := time.Now()
+	detail, err := check(ctx, data, now)
+	if err != nil && ctx.Err() != nil {
+		return // der Dienst endet
+	}
+	if asked {
+		if cerr := backuprepo.ClearRequest(data, task, q.At); cerr != nil {
+			log.Warn("Wartung: Anforderung entfernen", "err", cerr)
+		}
+	}
+	ts := state[task]
+	ts.Record(now, detail, err)
+	state[task] = ts
+	if err != nil {
+		log.Warn("Wartung: "+task, "err", err, "dauer", duration(began))
+	} else {
+		log.Info("Wartung: "+task, "ergebnis", detail, "dauer", duration(began))
+	}
+	if err := backuprepo.SaveState(data, state); err != nil {
+		log.Warn("Wartung: Stand speichern", "err", err)
+	}
 }
 
 // duration ist die Zeit seit began, gerundet fürs Log.

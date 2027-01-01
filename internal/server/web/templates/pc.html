@@ -137,7 +137,7 @@
     {{end}}
     {{if and .CanChoose (eq $pc.Status "active")}}
     <div class="cardfoot row">
-      <span class="muted small">Nicht markierte offene Updates holt der nächste geplante Lauf nach.</span>
+      <span class="muted small">{{if .Windows}}Nicht markierte offene Updates holt der nächste geplante Lauf nach.{{end}}</span>
       <button type="submit" class="btn"{{if .Open.Run}} disabled title="Ein Lauf ist angefordert; der PC ist noch nicht fertig"{{else}} title="Bestätigung folgt, vorher startet nichts"{{end}}>{{template "icon" "play"}}Ausgewählte installieren …</button>
     </div>
     {{end}}

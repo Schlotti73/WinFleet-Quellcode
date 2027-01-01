@@ -22,7 +22,7 @@ type Request struct {
 }
 
 // Requestable sind die Aufgaben, die sich anfordern lassen.
-var Requestable = []string{TaskCleanup, TaskSample, TaskStructure}
+var Requestable = []string{TaskCleanup, TaskSample, TaskStructure, TaskDisks}
 
 // requestMu schützt die Datei im Dienst, wo Webinterface und Wartung sie
 // beide schreiben.

@@ -15,6 +15,7 @@
   <p>Eingerichtet wird es in einer Konsole als Administrator am Server. Der Befehl schreibt das Druckblatt mit dem Wiederherstellungscode und fragt den Code danach einmal ab.</p>
   <pre class="cmd mono">winfleet-server backup-repo init -path F:\WinFleet-Backup -sheet &lt;datei.html&gt;</pre>
 </section>
+{{template "disks" .}}
 {{else}}
 
 {{with .Maint}}{{template "maintNote" .}}{{end}}
@@ -110,6 +111,8 @@
     <p class="note">Ohne Server und ohne <span class="mono">.wfbak</span> öffnet nur der Wiederherstellungscode das Repository. WinFleet zeigt ihn nie wieder an; er gehört auf Papier in den Tresor und in den Passwortmanager.</p>
   </section>
 </div>
+
+{{template "disks" .}}
 
 {{if .PCs}}
 <section class="card" aria-labelledby="jepc">

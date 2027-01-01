@@ -1,0 +1,17 @@
+{{define "disks"}}{{if .Disks}}
+<section class="card" aria-labelledby="platten">
+  <div class="cardhead"><h2 id="platten">Festplatten</h2><p class="hint">Was Windows über die Platten von Server und Datensicherung weiß, geprüft {{localTime .DisksAt}}. „–“ heißt: gibt die Platte nicht heraus, bei USB häufig.</p></div>
+  <div class="scroll"><table class="tbl">
+    <thead><tr><th>Festplatte</th><th>Zustand</th><th class="num">Temperatur</th><th class="num">Betriebsstunden</th><th class="num">Lesefehler</th><th class="num">Schreibfehler</th><th>Zugriffe in 30 Tagen</th></tr></thead>
+    <tbody>
+      {{range .Disks}}
+      <tr><td><span class="strong">{{.Name}}</span><div class="small muted">{{.Info}}</div></td>
+        <td><span class="badge {{.Tone}}">{{.State}}</span>{{if .Missing}}<div class="small muted">nicht erreichbar, Stand {{localTime .Seen}}</div>{{end}}</td>
+        <td class="num nowrap">{{.Temp}}</td><td class="num nowrap">{{.HoursText}}</td><td class="num">{{.Reads}}</td><td class="num">{{.Writes}}</td>
+        <td class="small">{{range .Access}}<div>{{.}}</div>{{else}}<span class="muted">unauffällig</span>{{end}}</td></tr>
+      {{end}}
+    </tbody>
+  </table></div>
+  <p class="cardfoot small">Gezählt sind nicht behebbare Fehler. Eine Platte kann auch ohne Vorwarnung ausfallen; davor schützt nur eine zweite Kopie auf einer anderen.</p>
+</section>
+{{end}}{{end}}

@@ -147,6 +147,16 @@ func Problems(data string, now time.Time, pcName func(id string) string) []notif
 		}
 	}
 
+	// Die Festplatten zählen auch ohne Repository: Dort liegt der Server.
+	if dp, err := DiskProblems(data, now); err != nil {
+		add("disks", "Zustand der Festplatten nicht lesbar", "")
+	} else {
+		out = append(out, dp...)
+	}
+	if since, ok := failing(TaskDisks); ok {
+		add("task."+TaskDisks, "Die Prüfung der Festplatten schlägt seit "+since.Local().Format("02.01.2006 15:04")+" fehl", "")
+	}
+
 	c, err := LoadConfig(data)
 	if errors.Is(err, ErrNotConfigured) {
 		return out

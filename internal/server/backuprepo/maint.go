@@ -33,6 +33,7 @@ const (
 	TaskCleanup   = "cleanup"
 	TaskSample    = "sample"
 	TaskStructure = "structure"
+	TaskDisks     = "disks" // Zustand der Festplatten (E49), ohne Repository
 )
 
 // Every ist der Abstand je Aufgabe.
@@ -41,6 +42,7 @@ var Every = map[string]time.Duration{
 	TaskCleanup:   24 * time.Hour,
 	TaskSample:    7 * 24 * time.Hour,
 	TaskStructure: 30 * 24 * time.Hour,
+	TaskDisks:     24 * time.Hour,
 }
 
 // Schedule ist der Zeitplan (backup-schedule).

@@ -408,6 +408,10 @@ var helpTexts = map[string]helpText{
 				{"Nur dieser PC", "Daten, die kein anderer PC hat, nach der Kompression. So viel würde frei, wenn der PC mit allen Ständen wegfällt."},
 				{"Gemeinsam", "Daten, die auch andere PCs haben. Der Anteil ist klein, solange Windows und Programme nicht gesichert werden."},
 			}},
+			{Title: "Festplatten", Text: []string{
+				"Einmal am Tag liest der Server, was Windows über die Festplatten von Server, .wfbak, Repository und zweiter Kopie weiß. Eine Warnung kommt, wenn Windows eine Platte für schadhaft hält, nicht behebbare Fehler dazukommen, Zugriffe scheitern oder sich in 7 Tagen mindestens 5-mal wiederholen, bei Hitze (ab 60 °C, NVMe ab 80 °C) und bei einer fast verbrauchten SSD.",
+				"Wiederholte Zugriffe liegen bei USB oft an Kabel, Stromversorgung, Hub oder Dockingstation; am besten steckt die Platte direkt am Server. Netzlaufwerke prüft WinFleet nicht. Ersetzte Sektoren zeigt Windows nicht an.",
+			}},
 			{Title: "Analyse", Text: []string{
 				"Der Knopf oben zeigt genauer, was PCs gemeinsam haben und woraus der letzte Stand eines PCs besteht. Nützlich, wenn eine Sicherung größer ist als erwartet, wenn Sie Ausschlüsse suchen oder den Platz für weitere PCs hochrechnen. Mit zwei PCs kommt der Vergleich gleicher Pfade dazu.",
 			}},

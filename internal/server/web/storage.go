@@ -35,6 +35,8 @@ type storageView struct {
 	Config      backuprepo.Config
 	Maint       *maintNow // laufende Wartung, sonst nil
 	Problems    []notify.Problem
+	Disks       []storageDisk // Zustand der Festplatten (E49)
+	DisksAt     time.Time
 
 	Reachable bool
 	Free      uint64
@@ -208,6 +210,9 @@ func (s *Server) loadStorage(r *http.Request) (storageView, error) {
 	if s.Data == "" {
 		return v, nil
 	}
+	if err := v.loadDisks(s.Data, now); err != nil {
+		s.Log.Warn("Speicher: Zustand der Festplatten", "err", err) // steht auch in den Befunden
+	}
 	c, err := backuprepo.LoadConfig(s.Data)
 	switch {
 	case errors.Is(err, backuprepo.ErrNotConfigured):
@@ -330,8 +335,9 @@ func (s *Server) loadStorage(r *http.Request) (storageView, error) {
 		{backuprepo.TaskCleanup, "Aufräumen", "täglich"},
 		{backuprepo.TaskSample, "Stichprobe", "alle 7 Tage"},
 		{backuprepo.TaskStructure, "Struktur", "alle 30 Tage"},
+		{backuprepo.TaskDisks, "Festplatten", "täglich"},
 	} {
-		if t.task == backuprepo.TaskWfbak && v.Schedule.WfbakDir == "" {
+		if t.task == backuprepo.TaskWfbak && v.Schedule.WfbakDir == "" || t.task == backuprepo.TaskDisks && !backuprepo.DisksSupported {
 			continue
 		}
 		ts := state[t.task]
@@ -421,7 +427,10 @@ func backupIssues(ps []notify.Problem) []issue {
 			continue
 		}
 		is := issue{rank: 2, Kind: "Datensicherung", Tone: "t-warn", PC: "Server", Text: p.Text, Href: "/speicher", Link: "Speicher"}
-		if p.Key == "repo.missing" || p.Key == "repo.space.full" || strings.HasPrefix(p.Key, "damaged:") {
+		if strings.HasPrefix(p.Key, "disk") || p.Key == "task."+backuprepo.TaskDisks {
+			is.Kind = "Festplatte"
+		}
+		if p.Key == "repo.missing" || p.Key == "repo.space.full" || strings.HasPrefix(p.Key, "damaged:") || strings.HasPrefix(p.Key, "disk.bad.") {
 			is.rank, is.Tone = 1, "t-err"
 		}
 		if p.PC != "" {
